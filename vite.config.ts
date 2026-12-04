@@ -6,7 +6,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    base: '/eCart/',
+    base: process.env.VERCEL ? '/' : '/eCart/',
     plugins: [
       react(),
       tailwindcss(),
