@@ -1,0 +1,6 @@
+{
+  "name": "eCart",
+  "description": "Plataforma mobile para organizar compras de supermercado por categoria e loja, checar produtos no carrinho e anotar ingredientes faltantes de receitas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

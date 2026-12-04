@@ -1,0 +1,160 @@
+import { Category, Recipe, ShoppingItem } from '../types/ecart';
+
+export const DEFAULT_CATEGORIES: Category[] = [
+  { id: 'cat-alimentos', name: 'Alimentos', icon: 'utensils' },
+  { id: 'cat-hortifruti', name: 'Hortifrúti', icon: 'apple' },
+  { id: 'cat-padaria', name: 'Padaria & Frios', icon: 'croissant' },
+  { id: 'cat-bebidas', name: 'Bebidas', icon: 'cup' },
+  { id: 'cat-higiene', name: 'Higiene', icon: 'sparkles' },
+  { id: 'cat-limpeza', name: 'Limpeza', icon: 'spray' },
+  { id: 'cat-congelados', name: 'Congelados', icon: 'snowflake' },
+  { id: 'cat-outros', name: 'Outros', icon: 'package' },
+];
+
+export const DEFAULT_STORES: string[] = [
+  'Mercado Central',
+  'Atacadão',
+  'Sacolão',
+  'Farmácia',
+  'Padaria',
+];
+
+export const INITIAL_ITEMS: ShoppingItem[] = [
+  {
+    id: 'item-1',
+    name: 'Café torrado e moído',
+    shortDescription: 'Pacote 500g tradicional',
+    store: 'Mercado Central',
+    categoryId: 'cat-alimentos',
+    checked: false,
+    createdAt: 1733300000000,
+  },
+  {
+    id: 'item-2',
+    name: 'Arroz tipo 1',
+    shortDescription: 'Saco de 5kg',
+    store: 'Atacadão',
+    categoryId: 'cat-alimentos',
+    checked: false,
+    createdAt: 1733300001000,
+  },
+  {
+    id: 'item-3',
+    name: 'Tomate italiano',
+    shortDescription: '6 unidades maduras',
+    store: 'Sacolão',
+    categoryId: 'cat-hortifruti',
+    checked: false,
+    createdAt: 1733300002000,
+  },
+  {
+    id: 'item-4',
+    name: 'Banana prata',
+    shortDescription: '1 penca média',
+    store: 'Sacolão',
+    categoryId: 'cat-hortifruti',
+    checked: true,
+    createdAt: 1733300003000,
+  },
+  {
+    id: 'item-5',
+    name: 'Sabonete líquido',
+    shortDescription: 'Refil suave 500ml',
+    store: 'Farmácia',
+    categoryId: 'cat-higiene',
+    checked: false,
+    createdAt: 1733300004000,
+  },
+  {
+    id: 'item-6',
+    name: 'Detergente neutro',
+    shortDescription: '2 frascos de 500ml',
+    store: 'Atacadão',
+    categoryId: 'cat-limpeza',
+    checked: false,
+    createdAt: 1733300005000,
+  },
+];
+
+export const INITIAL_RECIPES: Recipe[] = [
+  {
+    id: 'rec-1',
+    title: 'Bolo de Cenoura Fofinho',
+    notes: '8 fatias · Lanche da tarde',
+    createdAt: 1733300000000,
+    ingredients: [
+      {
+        id: 'ing-1',
+        name: 'Cenoura média',
+        quantity: '3 unidades',
+        categoryId: 'cat-hortifruti',
+        isMissing: true,
+        addedToList: false,
+      },
+      {
+        id: 'ing-2',
+        name: 'Ovos',
+        quantity: '4 unidades',
+        categoryId: 'cat-alimentos',
+        isMissing: false,
+        addedToList: false,
+      },
+      {
+        id: 'ing-3',
+        name: 'Farinha de trigo',
+        quantity: '2 xícaras',
+        categoryId: 'cat-alimentos',
+        isMissing: false,
+        addedToList: false,
+      },
+      {
+        id: 'ing-4',
+        name: 'Chocolate em pó 50%',
+        quantity: '1 caixa pequena',
+        categoryId: 'cat-alimentos',
+        isMissing: true,
+        addedToList: false,
+      },
+      {
+        id: 'ing-5',
+        name: 'Creme de leite',
+        quantity: '1 caixinha 200g',
+        categoryId: 'cat-alimentos',
+        isMissing: true,
+        addedToList: false,
+      },
+    ],
+  },
+  {
+    id: 'rec-2',
+    title: 'Macarrão ao Pesto Rápido',
+    notes: '20 min · Jantar prático',
+    createdAt: 1733300010000,
+    ingredients: [
+      {
+        id: 'ing-6',
+        name: 'Macarrão penne',
+        quantity: '1 pacote 500g',
+        categoryId: 'cat-alimentos',
+        isMissing: false,
+        addedToList: false,
+      },
+      {
+        id: 'ing-7',
+        name: 'Manjericão fresco',
+        quantity: '1 maço',
+        categoryId: 'cat-hortifruti',
+        isMissing: true,
+        addedToList: false,
+      },
+      {
+        id: 'ing-8',
+        name: 'Queijo parmesão ralado',
+        quantity: '100g',
+        categoryId: 'cat-padaria',
+        isMissing: true,
+        addedToList: false,
+      },
+    ],
+  },
+];

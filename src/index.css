@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+:root {
+  --cherry-blossom: #edafb8ff;
+  --powder-petal: #f7e1d7ff;
+  --dust-grey: #dedbd2ff;
+  --ash-grey: #b0c4b1ff;
+  --iron-grey: #4a5759ff;
+
+  --surface-card: #3f4b4d;
+  --surface-elevated: #364143;
+  --surface-interactive: #556466;
+  --ink-on-accent: #232b2d;
+  --border-subtle: rgba(222, 219, 210, 0.14);
+  --border-strong: rgba(247, 225, 215, 0.28);
+}
+
+@layer base {
+  html {
+    font-family: "Nunito", ui-rounded, system-ui, -apple-system, sans-serif;
+    background-color: var(--iron-grey);
+    color: var(--dust-grey);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: "Quicksand", "Nunito", ui-rounded, sans-serif;
+    text-wrap: balance;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Hide scrollbars cleanly for horizontal store filter rails */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
