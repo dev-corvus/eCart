@@ -1,0 +1,584 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all unmatched paths by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Shared Security Primitives
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsername(u) {
+      return u is string
+        && u.size() >= 2
+        && u.size() <= 30
+        && u.matches('^[a-zA-Z0-9_\\.]+$');
+    }
+
+    function isValidUsernameLower(u) {
+      return u is string
+        && u.size() >= 2
+        && u.size() <= 30
+        && u.matches('^[a-z0-9_\\.]+$');
+    }
+
+    function isValidHashId(h) {
+      return h is string
+        && h.size() == 64
+        && h.matches('^[a-f0-9]+$');
+    }
+
+    function isValidMemberList(members) {
+      return members is list
+        && members.size() >= 1
+        && members.size() <= 10
+        && members[0] is string
+        && members[0].size() >= 1
+        && members[0].size() <= 128;
+    }
+
+    function getSpaceData(spaceId) {
+      return get(/databases/$(database)/documents/spaces/$(spaceId)).data;
+    }
+
+    function isSpaceMember(spaceId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/spaces/$(spaceId))
+        && request.auth.uid in getSpaceData(spaceId).memberIds;
+    }
+
+    function friendshipDocId(uidA, uidB) {
+      return uidA < uidB ? uidA + '_' + uidB : uidB + '_' + uidA;
+    }
+
+    function isAcceptedFriend(otherUid) {
+      return exists(/databases/$(database)/documents/friendships/$(friendshipDocId(request.auth.uid, otherUid)))
+        && get(/databases/$(database)/documents/friendships/$(friendshipDocId(request.auth.uid, otherUid))).data.status == 'accepted';
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidDietTags(tags) {
+      return tags is list
+        && tags.size() <= 20
+        && (tags.size() == 0 || (tags[0] is string && tags[0].size() >= 1 && tags[0].size() <= 40));
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'username', 'usernameLower', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'username', 'usernameLower', 'email', 'photoDataUrl', 'dietTags', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && isValidUsername(data.username)
+        && isValidUsernameLower(data.usernameLower)
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 160
+        && (!('photoDataUrl' in data) || data.photoDataUrl == null || (data.photoDataUrl is string && data.photoDataUrl.size() <= 150000))
+        && (!('dietTags' in data) || isValidDietTags(data.dietTags))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsernameEntry(data) {
+      return data.keys().hasAll(['uid', 'username', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'username', 'createdAt'])
+        && data.uid is string
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && isValidUsername(data.username)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEmailHashEntry(data) {
+      return data.keys().hasAll(['uid', 'username', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'username', 'updatedAt'])
+        && data.uid is string
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && isValidUsername(data.username)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendship(data) {
+      return data.keys().hasAll([
+          'participants',
+          'requesterId',
+          'requesterUsername',
+          'recipientId',
+          'recipientUsername',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'participants',
+          'requesterId',
+          'requesterUsername',
+          'recipientId',
+          'recipientUsername',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.participants is list
+        && data.participants.size() == 2
+        && data.participants[0] is string
+        && data.participants[1] is string
+        && data.requesterId in data.participants
+        && data.recipientId in data.participants
+        && data.requesterId != data.recipientId
+        && isValidUsername(data.requesterUsername)
+        && isValidUsername(data.recipientUsername)
+        && data.status in ['pending', 'accepted']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShoppingSpace(data) {
+      return data.keys().hasAll(['name', 'ownerId', 'memberIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'ownerId', 'memberIds', 'createdAt', 'updatedAt'])
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 60
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && isValidMemberList(data.memberIds)
+        && data.ownerId in data.memberIds
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSpaceMember(data, memberId) {
+      return data.keys().hasAll(['uid', 'username', 'role', 'memberIds', 'joinedAt'])
+        && data.keys().hasOnly(['uid', 'username', 'role', 'memberIds', 'joinedAt'])
+        && data.uid == memberId
+        && isValidUsername(data.username)
+        && data.role in ['owner', 'member']
+        && isValidMemberList(data.memberIds)
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidSpaceCategory(data) {
+      return data.keys().hasAll(['name', 'icon', 'isCustom', 'memberIds', 'createdAt'])
+        && data.keys().hasOnly(['name', 'icon', 'isCustom', 'memberIds', 'createdAt'])
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 40
+        && data.icon is string
+        && data.icon.size() >= 1
+        && data.icon.size() <= 30
+        && data.isCustom is bool
+        && isValidMemberList(data.memberIds)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidShoppingItem(data) {
+      return data.keys().hasAll([
+          'name',
+          'shortDescription',
+          'store',
+          'categoryId',
+          'checked',
+          'checkedByUid',
+          'checkedByUsername',
+          'assignedToUid',
+          'assignedToUsername',
+          'addedByUid',
+          'addedByUsername',
+          'sourceRecipeTitle',
+          'memberIds',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name',
+          'shortDescription',
+          'store',
+          'categoryId',
+          'checked',
+          'checkedByUid',
+          'checkedByUsername',
+          'assignedToUid',
+          'assignedToUsername',
+          'addedByUid',
+          'addedByUsername',
+          'sourceRecipeTitle',
+          'memberIds',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 80
+        && data.shortDescription is string
+        && data.shortDescription.size() <= 140
+        && data.store is string
+        && data.store.size() >= 1
+        && data.store.size() <= 60
+        && data.categoryId is string
+        && data.categoryId.size() >= 1
+        && data.categoryId.size() <= 64
+        && data.checked is bool
+        && (data.checkedByUid == null || (data.checkedByUid is string && data.checkedByUid.size() <= 128))
+        && (data.checkedByUsername == null || isValidUsername(data.checkedByUsername))
+        && (data.assignedToUid == null || (data.assignedToUid is string && data.assignedToUid.size() <= 128))
+        && (data.assignedToUsername == null || isValidUsername(data.assignedToUsername))
+        && data.addedByUid is string
+        && data.addedByUid.size() >= 1
+        && data.addedByUid.size() <= 128
+        && isValidUsername(data.addedByUsername)
+        && data.sourceRecipeTitle is string
+        && data.sourceRecipeTitle.size() <= 80
+        && isValidMemberList(data.memberIds)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSpaceRecipe(data) {
+      return data.keys().hasAll([
+          'title',
+          'notes',
+          'ingredients',
+          'createdByUid',
+          'createdByUsername',
+          'memberIds',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title',
+          'notes',
+          'ingredients',
+          'createdByUid',
+          'createdByUsername',
+          'memberIds',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 80
+        && data.notes is string
+        && data.notes.size() <= 120
+        && data.ingredients is list
+        && data.ingredients.size() >= 1
+        && data.ingredients.size() <= 40
+        && data.ingredients[0] is map
+        && data.createdByUid is string
+        && data.createdByUid.size() >= 1
+        && data.createdByUid.size() <= 128
+        && isValidUsername(data.createdByUsername)
+        && isValidMemberList(data.memberIds)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // 1. Private User Profile (Strict PII isolation)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().diff(existing()).affectedKeys().hasOnly(['username', 'usernameLower', 'updatedAt'])
+            && incoming().email == existing().email)
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['photoDataUrl', 'updatedAt'])
+            && incoming().email == existing().email)
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['dietTags', 'updatedAt'])
+            && incoming().email == existing().email)
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt'])
+            && incoming().email == request.auth.token.email)
+        );
+      allow delete: if false;
+    }
+
+    // 2. Public Non-PII Username Directory (exact-match get only)
+    match /usernames/{usernameLower} {
+      allow get: if isSignedIn() && isValidUsernameLower(usernameLower);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidUsernameLower(usernameLower)
+        && isValidUsernameEntry(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().username.lower() == usernameLower
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSignedIn()
+        && isValidUsernameLower(usernameLower)
+        && existing().uid == request.auth.uid;
+    }
+
+    // 3. Opaque SHA-256 Email Hash Lookup (get-only, zero PII stored)
+    match /emailHashes/{emailHash} {
+      allow get: if isSignedIn() && isValidHashId(emailHash);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidHashId(emailHash)
+        && isValidEmailHashEntry(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidHashId(emailHash)
+        && isValidEmailHashEntry(incoming())
+        && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'updatedAt'])
+        && incoming().updatedAt == request.time;
+      allow delete: if isSignedIn()
+        && isValidHashId(emailHash)
+        && existing().uid == request.auth.uid;
+    }
+
+    // 4. Market Friendships
+    match /friendships/{friendshipId} {
+      allow get: if isSignedIn()
+        && isValidId(friendshipId)
+        && (
+          (resource == null && (
+            friendshipId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$')
+            || friendshipId.matches('^[a-zA-Z0-9_\\-]+_' + request.auth.uid + '$')
+          ))
+          || (resource != null && request.auth.uid in existing().participants)
+        );
+      allow list: if isSignedIn()
+        && request.auth.uid in existing().participants;
+      allow create: if isSignedIn()
+        && isValidId(friendshipId)
+        && isValidFriendship(incoming())
+        && incoming().requesterId == request.auth.uid
+        && friendshipId == friendshipDocId(incoming().requesterId, incoming().recipientId)
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(incoming().recipientId));
+      allow update: if isSignedIn()
+        && isValidId(friendshipId)
+        && isValidFriendship(incoming())
+        && existing().status == 'pending'
+        && incoming().status == 'accepted'
+        && request.auth.uid == existing().recipientId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && incoming().participants == existing().participants
+        && incoming().requesterId == existing().requesterId
+        && incoming().recipientId == existing().recipientId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isSignedIn()
+        && isValidId(friendshipId)
+        && request.auth.uid in existing().participants;
+    }
+
+    // 5. Shared Shopping Spaces & Subcollections
+    match /spaces/{spaceId} {
+      allow get: if isSignedIn()
+        && isValidId(spaceId)
+        && (
+          (resource == null && spaceId == 'space_' + request.auth.uid)
+          || (resource != null && request.auth.uid in existing().memberIds)
+        );
+      allow list: if isSignedIn()
+        && request.auth.uid in existing().memberIds;
+      allow create: if isSignedIn()
+        && isValidId(spaceId)
+        && isValidShoppingSpace(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(spaceId)
+        && isValidShoppingSpace(incoming())
+        && request.auth.uid in existing().memberIds
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt'])
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'updatedAt'])
+            && (
+              existing().ownerId == request.auth.uid
+              || !(request.auth.uid in incoming().memberIds)
+            )
+          )
+        );
+      allow delete: if isSignedIn()
+        && isValidId(spaceId)
+        && existing().ownerId == request.auth.uid;
+
+      // Space Members Subcollection
+      match /members/{memberId} {
+        allow get: if isValidId(spaceId) && isValidId(memberId) && isSpaceMember(spaceId);
+        allow list: if isSignedIn() && request.auth.uid in existing().memberIds;
+        allow create: if isValidId(spaceId)
+          && isValidId(memberId)
+          && isSpaceMember(spaceId)
+          && isValidSpaceMember(incoming(), memberId)
+          && incoming().memberIds == getSpaceData(spaceId).memberIds
+          && incoming().joinedAt == request.time
+          && (
+            (memberId == request.auth.uid && incoming().role == 'owner')
+            || (memberId != request.auth.uid && incoming().role == 'member' && isAcceptedFriend(memberId))
+          );
+        allow update: if isValidId(spaceId)
+          && isValidId(memberId)
+          && isSpaceMember(spaceId)
+          && isValidSpaceMember(incoming(), memberId)
+          && incoming().uid == existing().uid
+          && incoming().role == existing().role
+          && incoming().joinedAt == existing().joinedAt
+          && (
+            (incoming().diff(existing()).affectedKeys().hasOnly(['memberIds'])
+              && incoming().memberIds == getSpaceData(spaceId).memberIds)
+            || (incoming().diff(existing()).affectedKeys().hasOnly(['username'])
+              && memberId == request.auth.uid)
+          );
+        allow delete: if isValidId(spaceId)
+          && isValidId(memberId)
+          && isSpaceMember(spaceId)
+          && (
+            memberId == request.auth.uid
+            || getSpaceData(spaceId).ownerId == request.auth.uid
+          );
+      }
+
+      // Space Categories Subcollection
+      match /categories/{categoryId} {
+        allow get: if isValidId(spaceId) && isValidId(categoryId) && isSpaceMember(spaceId);
+        allow list: if isSignedIn() && request.auth.uid in existing().memberIds;
+        allow create: if isValidId(spaceId)
+          && isValidId(categoryId)
+          && isSpaceMember(spaceId)
+          && isValidSpaceCategory(incoming())
+          && incoming().memberIds == getSpaceData(spaceId).memberIds
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(spaceId)
+          && isValidId(categoryId)
+          && isSpaceMember(spaceId)
+          && isValidSpaceCategory(incoming())
+          && incoming().createdAt == existing().createdAt
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'icon'])
+            || (
+              incoming().diff(existing()).affectedKeys().hasOnly(['memberIds'])
+              && incoming().memberIds == getSpaceData(spaceId).memberIds
+            )
+          );
+        allow delete: if isValidId(spaceId)
+          && isValidId(categoryId)
+          && isSpaceMember(spaceId);
+      }
+
+      // Space Shopping Items Subcollection
+      match /items/{itemId} {
+        allow get: if isValidId(spaceId) && isValidId(itemId) && isSpaceMember(spaceId);
+        allow list: if isSignedIn() && request.auth.uid in existing().memberIds;
+        allow create: if isValidId(spaceId)
+          && isValidId(itemId)
+          && isSpaceMember(spaceId)
+          && isValidShoppingItem(incoming())
+          && incoming().addedByUid == request.auth.uid
+          && incoming().memberIds == getSpaceData(spaceId).memberIds
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(spaceId)
+          && isValidId(itemId)
+          && isSpaceMember(spaceId)
+          && isValidShoppingItem(incoming())
+          && incoming().addedByUid == existing().addedByUid
+          && incoming().addedByUsername == existing().addedByUsername
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['checked', 'checkedByUid', 'checkedByUsername', 'updatedAt'])
+              && (
+                (incoming().checked == true && incoming().checkedByUid == request.auth.uid)
+                || (incoming().checked == false && incoming().checkedByUid == null && incoming().checkedByUsername == null)
+              )
+            )
+            || incoming().diff(existing()).affectedKeys().hasOnly(['assignedToUid', 'assignedToUsername', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'shortDescription', 'store', 'categoryId', 'updatedAt'])
+            || (
+              incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'updatedAt'])
+              && incoming().memberIds == getSpaceData(spaceId).memberIds
+            )
+          );
+        allow delete: if isValidId(spaceId)
+          && isValidId(itemId)
+          && isSpaceMember(spaceId);
+      }
+
+      // Space Recipes Subcollection
+      match /recipes/{recipeId} {
+        allow get: if isValidId(spaceId) && isValidId(recipeId) && isSpaceMember(spaceId);
+        allow list: if isSignedIn() && request.auth.uid in existing().memberIds;
+        allow create: if isValidId(spaceId)
+          && isValidId(recipeId)
+          && isSpaceMember(spaceId)
+          && isValidSpaceRecipe(incoming())
+          && incoming().createdByUid == request.auth.uid
+          && incoming().memberIds == getSpaceData(spaceId).memberIds
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(spaceId)
+          && isValidId(recipeId)
+          && isSpaceMember(spaceId)
+          && isValidSpaceRecipe(incoming())
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdByUsername == existing().createdByUsername
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'notes', 'ingredients', 'updatedAt'])
+            || (
+              incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'updatedAt'])
+              && incoming().memberIds == getSpaceData(spaceId).memberIds
+            )
+          );
+        allow delete: if isValidId(spaceId)
+          && isValidId(recipeId)
+          && isSpaceMember(spaceId);
+      }
+    }
+  }
+}

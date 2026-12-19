@@ -19,7 +19,7 @@ export function Toast({ toast, onDismiss }: ToastProps) {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-20 md:bottom-6 left-4 right-4 md:left-auto md:right-6 md:max-w-md z-50"
+      className="fixed bottom-36 md:bottom-22 left-4 right-4 md:left-auto md:right-6 md:max-w-md z-50"
     >
       <div className="rounded-2xl bg-[#364143] border border-[#b0c4b1]/40 shadow-xl px-4 py-3 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">

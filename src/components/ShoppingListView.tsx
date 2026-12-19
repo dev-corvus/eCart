@@ -9,19 +9,24 @@ import {
   ShoppingBasket,
   Store,
   Trash2,
+  UserCheck,
+  Users,
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Category, ShoppingItem } from '../types/ecart';
+import { Category, ShoppingItem, SpaceMember, UserProfile } from '../types/ecart';
 import { CategoryIcon } from './CategoryIcon';
 
 interface ShoppingListViewProps {
+  currentUser: UserProfile;
+  members: SpaceMember[];
   items: ShoppingItem[];
   categories: Category[];
   availableStores: string[];
   activeStore: string;
   onSelectStore: (store: string) => void;
   onToggleCheck: (id: string) => void;
+  onAssignItem: (itemId: string, uid: string | null, username: string | null) => void;
   onEditItem: (item: ShoppingItem) => void;
   onDeleteItem: (id: string) => void;
   onClearChecked: () => void;
@@ -30,12 +35,15 @@ interface ShoppingListViewProps {
 }
 
 export function ShoppingListView({
+  currentUser,
+  members,
   items,
   categories,
   availableStores,
   activeStore,
   onSelectStore,
   onToggleCheck,
+  onAssignItem,
   onEditItem,
   onDeleteItem,
   onClearChecked,
@@ -43,31 +51,49 @@ export function ShoppingListView({
   onOpenCategories,
 }: ShoppingListViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [assigneeFilter, setAssigneeFilter] = useState<'all' | 'mine' | 'unassigned' | string>('all');
   const [showCheckedSection, setShowCheckedSection] = useState(true);
   const [confirmClearCart, setConfirmClearCart] = useState(false);
 
-  const filteredByStoreAndSearch = useMemo(() => {
+  const filteredItems = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return items.filter((item) => {
       const matchesStore = activeStore === 'Todos' || item.store === activeStore;
       if (!matchesStore) return false;
+
+      if (assigneeFilter === 'mine' && item.assignedToUid !== currentUser.uid) {
+        return false;
+      }
+      if (assigneeFilter === 'unassigned' && item.assignedToUid !== null) {
+        return false;
+      }
+      if (
+        assigneeFilter !== 'all' &&
+        assigneeFilter !== 'mine' &&
+        assigneeFilter !== 'unassigned' &&
+        item.assignedToUid !== assigneeFilter
+      ) {
+        return false;
+      }
+
       if (!query) return true;
       return (
         item.name.toLowerCase().includes(query) ||
         item.shortDescription.toLowerCase().includes(query) ||
-        item.store.toLowerCase().includes(query)
+        item.store.toLowerCase().includes(query) ||
+        (item.assignedToUsername ?? '').toLowerCase().includes(query)
       );
     });
-  }, [items, activeStore, searchQuery]);
+  }, [items, activeStore, assigneeFilter, currentUser.uid, searchQuery]);
 
   const pendingItems = useMemo(
-    () => filteredByStoreAndSearch.filter((item) => !item.checked),
-    [filteredByStoreAndSearch]
+    () => filteredItems.filter((item) => !item.checked),
+    [filteredItems]
   );
 
   const checkedItems = useMemo(
-    () => filteredByStoreAndSearch.filter((item) => item.checked),
-    [filteredByStoreAndSearch]
+    () => filteredItems.filter((item) => item.checked),
+    [filteredItems]
   );
 
   const categoryMap = useMemo(() => {
@@ -93,7 +119,7 @@ export function ShoppingListView({
       }));
   }, [pendingItems, categories, categoryMap]);
 
-  const totalCount = filteredByStoreAndSearch.length;
+  const totalCount = filteredItems.length;
   const checkedCount = checkedItems.length;
   const pendingCount = pendingItems.length;
   const progressPercent = totalCount > 0 ? Math.round((checkedCount / totalCount) * 100) : 0;
@@ -111,8 +137,8 @@ export function ShoppingListView({
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar produto ou mercado..."
-            aria-label="Buscar produto ou mercado"
+            placeholder="Buscar produto, mercado ou responsável..."
+            aria-label="Buscar produto, mercado ou responsável"
             className="w-full min-h-[44px] pl-11 pr-10 py-2.5 rounded-2xl bg-[#3f4b4d] text-[#dedbd2] placeholder:text-[#dedbd2]/50 border border-[#dedbd2]/15 focus:outline-none focus:border-[#edafb8] transition-colors text-sm"
           />
           {searchQuery && (
@@ -204,6 +230,52 @@ export function ShoppingListView({
         </div>
       </div>
 
+      {/* Assignee Filter Rail (Supermarket Division of Responsibilities) */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-semibold text-[#f7e1d7]/80 flex items-center gap-1.5">
+            <Users className="w-3.5 h-3.5 text-[#b0c4b1]" aria-hidden="true" />
+            Quem vai pegar no supermercado
+          </span>
+          {assigneeFilter !== 'all' && (
+            <button
+              type="button"
+              onClick={() => setAssigneeFilter('all')}
+              className="text-xs font-semibold text-[#edafb8] hover:underline cursor-pointer py-1 px-2"
+            >
+              Mostrar todos
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+          {[
+            { id: 'all', label: 'Todos' },
+            { id: 'mine', label: `Comigo (@${currentUser.username})` },
+            { id: 'unassigned', label: 'Sem responsável' },
+            ...members
+              .filter((m) => m.uid !== currentUser.uid)
+              .map((m) => ({ id: m.uid, label: `@${m.username}` })),
+          ].map((filterOpt) => {
+            const isActive = assigneeFilter === filterOpt.id;
+            return (
+              <button
+                key={filterOpt.id}
+                type="button"
+                onClick={() => setAssigneeFilter(filterOpt.id)}
+                className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isActive
+                    ? 'bg-[#b0c4b1] text-[#232b2d]'
+                    : 'bg-[#364143] text-[#dedbd2] hover:bg-[#556466] border border-[#dedbd2]/10'
+                }`}
+              >
+                {filterOpt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Main Content + Desktop Summary Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left/Main Column: Categories & Items */}
@@ -238,14 +310,16 @@ export function ShoppingListView({
                 <h2 className="text-lg font-bold text-[#f7e1d7]">
                   {searchQuery
                     ? 'Nenhum produto encontrado'
-                    : activeStore !== 'Todos'
-                      ? `Nada pendente em ${activeStore}`
-                      : 'Sua lista está vazia'}
+                    : assigneeFilter !== 'all'
+                      ? 'Nenhum item atribuído neste filtro'
+                      : activeStore !== 'Todos'
+                        ? `Nada pendente em ${activeStore}`
+                        : 'Sua lista está vazia'}
                 </h2>
                 <p className="text-sm text-[#dedbd2]/80">
-                  {searchQuery
-                    ? 'Tente buscar por outro nome ou limpe os filtros.'
-                    : 'Adicione o que está faltando em casa ou envie ingredientes direto das suas receitas.'}
+                  {searchQuery || assigneeFilter !== 'all'
+                    ? 'Tente mudar os filtros acima para visualizar outros produtos.'
+                    : 'Adicione o que está faltando em casa ou envie ingredientes das receitas.'}
                 </p>
               </div>
               <button
@@ -254,7 +328,7 @@ export function ShoppingListView({
                 className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-[#edafb8] hover:bg-[#f7e1d7] text-[#232b2d] text-sm font-bold inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>Adicionar primeiro item</span>
+                <span>Adicionar item</span>
               </button>
             </div>
           )}
@@ -281,68 +355,127 @@ export function ShoppingListView({
                   </header>
 
                   <ul className="divide-y divide-[#dedbd2]/10">
-                    {catItems.map((item) => (
-                      <li
-                        key={item.id}
-                        className="flex items-center gap-2 px-2.5 py-2 hover:bg-[#556466]/35 transition-colors"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => onToggleCheck(item.id)}
-                          aria-label={`Marcar ${item.name} no carrinho`}
-                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl group cursor-pointer shrink-0"
+                    {catItems.map((item) => {
+                      const isMine = item.assignedToUid === currentUser.uid;
+                      return (
+                        <li
+                          key={item.id}
+                          className="px-2.5 py-2 hover:bg-[#556466]/35 transition-colors space-y-1.5"
                         >
-                          <span className="w-7 h-7 rounded-xl border-2 border-[#edafb8] group-hover:bg-[#edafb8]/20 flex items-center justify-center transition-colors">
-                            <Check
-                              className="w-4 h-4 text-[#edafb8] opacity-0 group-hover:opacity-60 transition-opacity"
-                              aria-hidden="true"
-                            />
-                          </span>
-                        </button>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => onToggleCheck(item.id)}
+                              aria-label={`Marcar ${item.name} no carrinho físico`}
+                              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl group cursor-pointer shrink-0"
+                            >
+                              <span className="w-7 h-7 rounded-xl border-2 border-[#edafb8] group-hover:bg-[#edafb8]/20 flex items-center justify-center transition-colors">
+                                <Check
+                                  className="w-4 h-4 text-[#edafb8] opacity-0 group-hover:opacity-60 transition-opacity"
+                                  aria-hidden="true"
+                                />
+                              </span>
+                            </button>
 
-                        <button
-                          type="button"
-                          onClick={() => onToggleCheck(item.id)}
-                          className="flex-1 min-w-0 text-left py-1.5 cursor-pointer"
-                        >
-                          <p className="text-[15px] font-bold text-[#dedbd2] leading-snug truncate">
-                            {item.name}
-                          </p>
-                          {(item.shortDescription || item.store || item.sourceRecipeTitle) && (
-                            <p className="text-xs text-[#f7e1d7]/75 mt-0.5 truncate">
-                              {[
-                                item.shortDescription,
-                                item.store,
-                                item.sourceRecipeTitle
-                                  ? `Receita: ${item.sourceRecipeTitle}`
-                                  : '',
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </p>
-                          )}
-                        </button>
+                            <button
+                              type="button"
+                              onClick={() => onToggleCheck(item.id)}
+                              className="flex-1 min-w-0 text-left py-1 cursor-pointer"
+                            >
+                              <p className="text-[15px] font-bold text-[#dedbd2] leading-snug truncate">
+                                {item.name}
+                              </p>
+                              <p className="text-xs text-[#f7e1d7]/75 mt-0.5 truncate">
+                                {[
+                                  item.shortDescription,
+                                  item.store,
+                                  item.sourceRecipeTitle
+                                    ? `Receita: ${item.sourceRecipeTitle}`
+                                    : '',
+                                  `Por @${item.addedByUsername}`,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </p>
+                            </button>
 
-                        <div className="flex items-center shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => onEditItem(item)}
-                            aria-label={`Editar ${item.name}`}
-                            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#dedbd2]/65 hover:text-[#f7e1d7] hover:bg-[#364143] transition-colors cursor-pointer"
-                          >
-                            <Pencil className="w-4 h-4" aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteItem(item.id)}
-                            aria-label={`Remover ${item.name}`}
-                            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#dedbd2]/65 hover:text-[#edafb8] hover:bg-[#364143] transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" aria-hidden="true" />
-                          </button>
-                        </div>
-                      </li>
-                    ))}
+                            <div className="flex items-center shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => onEditItem(item)}
+                                aria-label={`Editar ${item.name}`}
+                                className="min-w-[42px] min-h-[42px] flex items-center justify-center rounded-xl text-[#dedbd2]/65 hover:text-[#f7e1d7] hover:bg-[#364143] transition-colors cursor-pointer"
+                              >
+                                <Pencil className="w-4 h-4" aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onDeleteItem(item.id)}
+                                aria-label={`Remover ${item.name}`}
+                                className="min-w-[42px] min-h-[42px] flex items-center justify-center rounded-xl text-[#dedbd2]/65 hover:text-[#edafb8] hover:bg-[#364143] transition-colors cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" aria-hidden="true" />
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Supermarket Grab Assignee Selector */}
+                          <div className="pl-[52px] pr-2 pb-1 flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-1.5 text-xs">
+                              <UserCheck
+                                className={`w-3.5 h-3.5 ${
+                                  item.assignedToUid ? 'text-[#b0c4b1]' : 'text-[#dedbd2]/50'
+                                }`}
+                                aria-hidden="true"
+                              />
+                              <select
+                                value={item.assignedToUid ?? ''}
+                                aria-label={`Escolher responsável para pegar ${item.name}`}
+                                onChange={(e) => {
+                                  const selectedUid = e.target.value || null;
+                                  const selectedMember = members.find(
+                                    (m) => m.uid === selectedUid
+                                  );
+                                  onAssignItem(
+                                    item.id,
+                                    selectedUid,
+                                    selectedMember?.username ?? null
+                                  );
+                                }}
+                                className={`min-h-[34px] px-2.5 py-1 rounded-xl text-xs font-semibold border transition-colors focus:outline-none focus:border-[#edafb8] cursor-pointer ${
+                                  isMine
+                                    ? 'bg-[#b0c4b1]/20 text-[#b0c4b1] border-[#b0c4b1]/40'
+                                    : item.assignedToUid
+                                      ? 'bg-[#364143] text-[#f7e1d7] border-[#dedbd2]/15'
+                                      : 'bg-[#364143] text-[#dedbd2]/70 border-[#dedbd2]/10'
+                                }`}
+                              >
+                                <option value="">Responsável: Qualquer um</option>
+                                {members.map((member) => (
+                                  <option key={member.uid} value={member.uid}>
+                                    {member.uid === currentUser.uid
+                                      ? `Eu (@${member.username})`
+                                      : `@${member.username}`}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            {!isMine && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onAssignItem(item.id, currentUser.uid, currentUser.username)
+                                }
+                                className="min-h-[34px] px-3 py-1 rounded-xl bg-[#364143] hover:bg-[#556466] text-xs font-bold text-[#edafb8] transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                Eu pego
+                              </button>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </section>
               ))}
@@ -413,7 +546,7 @@ export function ShoppingListView({
                     return (
                       <li
                         key={item.id}
-                        className="flex items-center gap-2 px-2.5 py-2 opacity-80 hover:opacity-100 transition-opacity"
+                        className="flex items-center gap-2 px-2.5 py-2 opacity-85 hover:opacity-100 transition-opacity"
                       >
                         <button
                           type="button"
@@ -434,9 +567,11 @@ export function ShoppingListView({
                           <p className="text-[15px] font-semibold text-[#dedbd2]/75 line-through truncate">
                             {item.name}
                           </p>
-                          <p className="text-xs text-[#b0c4b1]/85 mt-0.5 truncate">
+                          <p className="text-xs text-[#b0c4b1]/90 mt-0.5 truncate">
                             {[
-                              'No carrinho',
+                              item.checkedByUsername
+                                ? `No carrinho por @${item.checkedByUsername}`
+                                : 'No carrinho',
                               cat?.name,
                               item.store,
                               item.shortDescription,

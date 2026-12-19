@@ -1,0 +1,420 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile containing username and email PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30,
+          "pattern": "^[a-zA-Z0-9_\\.]+$"
+        },
+        "usernameLower": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9_\\.]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "photoDataUrl": {
+          "type": "string",
+          "maxLength": 150000,
+          "description": "Optional compressed avatar image as JPEG data URL."
+        },
+        "dietTags": {
+          "type": "array",
+          "description": "Bounded list of up to 20 diet and food preference tags."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "username", "usernameLower", "email", "createdAt", "updatedAt"]
+    },
+    "UsernameEntry": {
+      "title": "UsernameEntry",
+      "description": "Public non-PII directory entry mapping lowercase username to user UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30,
+          "pattern": "^[a-zA-Z0-9_\\.]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "username", "createdAt"]
+    },
+    "EmailHashIndex": {
+      "title": "EmailHashIndex",
+      "description": "Opaque SHA-256 email hash lookup returning only non-PII UID and username for friend invitations.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "username", "updatedAt"]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Bidirectional Market Friend connection or pending invite between two users.",
+      "type": "object",
+      "properties": {
+        "participants": {
+          "type": "array",
+          "description": "Exactly 2 sorted UIDs."
+        },
+        "requesterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterUsername": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30
+        },
+        "recipientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientUsername": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "participants",
+        "requesterId",
+        "requesterUsername",
+        "recipientId",
+        "recipientUsername",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ShoppingSpace": {
+      "title": "ShoppingSpace",
+      "description": "Personal or friend-shared household shopping space.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "Bounded list of up to 10 member UIDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "ownerId", "memberIds", "createdAt", "updatedAt"]
+    },
+    "SpaceMember": {
+      "title": "SpaceMember",
+      "description": "Member directory entry inside a shared shopping space.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "member"]
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "Synced bounded list of up to 10 space member UIDs."
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "username", "role", "memberIds", "joinedAt"]
+    },
+    "SpaceCategory": {
+      "title": "SpaceCategory",
+      "description": "Product category belonging to a shopping space.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "icon": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "isCustom": {
+          "type": "boolean"
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "Synced bounded list of up to 10 space member UIDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "icon", "isCustom", "memberIds", "createdAt"]
+    },
+    "SpaceShoppingItem": {
+      "title": "SpaceShoppingItem",
+      "description": "Grocery item in a space with store, category, assignee, and physical cart status.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "shortDescription": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 140
+        },
+        "store": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "categoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "checked": {
+          "type": "boolean"
+        },
+        "checkedByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "checkedByUsername": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "assignedToUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "assignedToUsername": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "addedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "addedByUsername": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30
+        },
+        "sourceRecipeTitle": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "Synced bounded list of up to 10 space member UIDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "name",
+        "shortDescription",
+        "store",
+        "categoryId",
+        "checked",
+        "addedByUid",
+        "addedByUsername",
+        "memberIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SpaceRecipe": {
+      "title": "SpaceRecipe",
+      "description": "Shared recipe with ingredients and missing-at-home tracking.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "ingredients": {
+          "type": "array",
+          "description": "Bounded list of up to 40 ingredient objects."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdByUsername": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "Synced bounded list of up to 10 space member UIDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "notes",
+        "ingredients",
+        "createdByUid",
+        "createdByUsername",
+        "memberIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only private user profile with email PII."
+    },
+    "/usernames/{usernameLower}": {
+      "schema": { "$ref": "#/entities/UsernameEntry" },
+      "description": "Public non-PII username directory for friend discovery."
+    },
+    "/emailHashes/{emailHash}": {
+      "schema": { "$ref": "#/entities/EmailHashIndex" },
+      "description": "Exact-match SHA-256 email index for inviting friends without exposing emails."
+    },
+    "/friendships/{friendshipId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Market Friend requests and accepted friendships."
+    },
+    "/spaces/{spaceId}": {
+      "schema": { "$ref": "#/entities/ShoppingSpace" },
+      "description": "Personal and friend-shared shopping spaces."
+    },
+    "/spaces/{spaceId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/SpaceMember" },
+      "description": "Members participating in a shopping space."
+    },
+    "/spaces/{spaceId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/SpaceCategory" },
+      "description": "Categories configured for a shopping space."
+    },
+    "/spaces/{spaceId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/SpaceShoppingItem" },
+      "description": "Grocery items inside a shopping space with assignee and cart status."
+    },
+    "/spaces/{spaceId}/recipes/{recipeId}": {
+      "schema": { "$ref": "#/entities/SpaceRecipe" },
+      "description": "Contributed recipes inside a shopping space."
+    }
+  }
+}

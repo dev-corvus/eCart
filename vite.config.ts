@@ -26,6 +26,28 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          const rootConfig = path.resolve(__dirname, 'config.js');
+          const distConfig = path.resolve(distDir, 'config.js');
+          if (fs.existsSync(distDir) && fs.existsSync(rootConfig)) {
+            fs.copyFileSync(rootConfig, distConfig);
+          }
+        },
+      },
+      {
+        name: 'serve-root-config-js',
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            const urlPath = (req.url || '').split('?')[0];
+            if (urlPath === '/config.js' || urlPath === '/eCart/config.js') {
+              const rootConfig = path.resolve(__dirname, 'config.js');
+              if (fs.existsSync(rootConfig)) {
+                res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+                res.end(fs.readFileSync(rootConfig, 'utf-8'));
+                return;
+              }
+            }
+            next();
+          });
         },
       },
     ],

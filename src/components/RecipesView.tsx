@@ -45,9 +45,9 @@ export function RecipesView({
       {/* Header Row */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-0.5">
-          <h2 className="text-xl font-bold text-[#f7e1d7]">Receitas da casa</h2>
+          <h2 className="text-xl font-bold text-[#f7e1d7]">Receitas compartilhadas</h2>
           <p className="text-sm text-[#dedbd2]/80">
-            Marque os ingredientes que ainda faltam em casa e envie direto para a sua lista.
+            Contribua com receitas, marque os ingredientes que faltam em casa e envie para a lista.
           </p>
         </div>
 
@@ -70,7 +70,7 @@ export function RecipesView({
           <div className="space-y-1 max-w-sm mx-auto">
             <h3 className="text-lg font-bold text-[#f7e1d7]">Nenhuma receita anotada ainda</h3>
             <p className="text-sm text-[#dedbd2]/80">
-              Cadastre uma receita para conferir os ingredientes na despensa e mandar só o que falta para o mercado.
+              Cadastre uma receita para que você e seus amigos marquem o que falta comprar.
             </p>
           </div>
           <button
@@ -106,6 +106,7 @@ export function RecipesView({
                     </h3>
                     <p className="text-xs text-[#b0c4b1] tabular-nums">
                       {[
+                        recipe.createdByUsername ? `Por @${recipe.createdByUsername}` : '',
                         recipe.notes,
                         `${recipe.ingredients.length} ${
                           recipe.ingredients.length === 1 ? 'ingrediente' : 'ingredientes'

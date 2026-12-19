@@ -1,6 +1,6 @@
 import { FolderPlus, Plus, X } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
-import { Category, ShoppingItem } from '../types/ecart';
+import { Category, ShoppingItem, SpaceMember, UserProfile } from '../types/ecart';
 import { CategoryIcon } from './CategoryIcon';
 
 interface ItemFormSheetProps {
@@ -8,6 +8,8 @@ interface ItemFormSheetProps {
   editingItem: ShoppingItem | null;
   categories: Category[];
   stores: string[];
+  members: SpaceMember[];
+  currentUser: UserProfile;
   defaultStore?: string;
   onClose: () => void;
   onSave: (data: {
@@ -16,8 +18,10 @@ interface ItemFormSheetProps {
     shortDescription: string;
     store: string;
     categoryId: string;
-  }) => void;
-  onQuickCreateCategory: (name: string) => Category;
+    assignedToUid: string | null;
+    assignedToUsername: string | null;
+  }) => Promise<void> | void;
+  onQuickCreateCategory: (name: string) => Promise<Category>;
 }
 
 export function ItemFormSheet({
@@ -25,6 +29,8 @@ export function ItemFormSheet({
   editingItem,
   categories,
   stores,
+  members,
+  currentUser,
   defaultStore,
   onClose,
   onSave,
@@ -34,9 +40,11 @@ export function ItemFormSheet({
   const [shortDescription, setShortDescription] = useState('');
   const [store, setStore] = useState('');
   const [categoryId, setCategoryId] = useState(categories[0]?.id ?? 'cat-alimentos');
+  const [assignedToUid, setAssignedToUid] = useState<string>('');
   const [showNewCategoryInput, setShowNewCategoryInput] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -45,39 +53,51 @@ export function ItemFormSheet({
       setShortDescription(editingItem.shortDescription);
       setStore(editingItem.store);
       setCategoryId(editingItem.categoryId);
+      setAssignedToUid(editingItem.assignedToUid ?? '');
     } else {
       setName('');
       setShortDescription('');
       setStore(defaultStore && defaultStore !== 'Todos' ? defaultStore : stores[0] ?? 'Mercado');
       setCategoryId(categories[0]?.id ?? 'cat-alimentos');
+      setAssignedToUid('');
     }
     setShowNewCategoryInput(false);
     setNewCategoryName('');
     setError('');
+    setSaving(false);
   }, [isOpen, editingItem, defaultStore, stores, categories]);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
       setError('Informe o nome do produto.');
       return;
     }
-    onSave({
-      id: editingItem?.id,
-      name: name.trim(),
-      shortDescription: shortDescription.trim(),
-      store: store.trim() || 'Mercado',
-      categoryId,
-    });
-    onClose();
+
+    const assignedMember = members.find((m) => m.uid === assignedToUid);
+    setSaving(true);
+    try {
+      await onSave({
+        id: editingItem?.id,
+        name: name.trim(),
+        shortDescription: shortDescription.trim(),
+        store: store.trim() || 'Mercado',
+        categoryId,
+        assignedToUid: assignedMember ? assignedMember.uid : null,
+        assignedToUsername: assignedMember ? assignedMember.username : null,
+      });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleCreateInlineCategory = () => {
+  const handleCreateInlineCategory = async () => {
     const trimmed = newCategoryName.trim();
     if (!trimmed) return;
-    const created = onQuickCreateCategory(trimmed);
+    const created = await onQuickCreateCategory(trimmed);
     setCategoryId(created.id);
     setNewCategoryName('');
     setShowNewCategoryInput(false);
@@ -174,6 +194,30 @@ export function ItemFormSheet({
             </div>
           </div>
 
+          {/* Assignee Selection */}
+          {!editingItem && (
+            <div className="space-y-1.5">
+              <label htmlFor="item-assignee" className="block text-sm font-semibold text-[#f7e1d7]">
+                Quem vai pegar no mercado? (opcional)
+              </label>
+              <select
+                id="item-assignee"
+                value={assignedToUid}
+                onChange={(e) => setAssignedToUid(e.target.value)}
+                className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-[#364143] text-[#dedbd2] border border-[#dedbd2]/15 focus:outline-none focus:border-[#edafb8] text-sm font-semibold"
+              >
+                <option value="">Qualquer pessoa</option>
+                {members.map((member) => (
+                  <option key={member.uid} value={member.uid}>
+                    {member.uid === currentUser.uid
+                      ? `Eu (@${member.username})`
+                      : `@${member.username}`}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-sm font-semibold text-[#f7e1d7]">Categoria</span>
@@ -198,7 +242,7 @@ export function ItemFormSheet({
                 />
                 <button
                   type="button"
-                  onClick={handleCreateInlineCategory}
+                  onClick={() => void handleCreateInlineCategory()}
                   className="min-h-[40px] px-3.5 rounded-xl bg-[#edafb8] text-[#232b2d] text-xs font-bold cursor-pointer whitespace-nowrap"
                 >
                   Criar
@@ -238,7 +282,8 @@ export function ItemFormSheet({
             </button>
             <button
               type="submit"
-              className="flex-[2] min-h-[48px] px-5 py-2.5 rounded-2xl bg-[#edafb8] hover:bg-[#f7e1d7] text-[#232b2d] text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              disabled={saving}
+              className="flex-[2] min-h-[48px] px-5 py-2.5 rounded-2xl bg-[#edafb8] hover:bg-[#f7e1d7] text-[#232b2d] text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
             >
               <Plus className="w-4 h-4" aria-hidden="true" />
               <span>{editingItem ? 'Salvar alterações' : 'Adicionar à lista'}</span>

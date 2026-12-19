@@ -1,4 +1,4 @@
-export type AppTab = 'lista' | 'receitas';
+export type AppTab = 'lista' | 'receitas' | 'amigos' | 'perfil';
 
 export type CategoryIconKey =
   | 'utensils'
@@ -12,11 +12,45 @@ export type CategoryIconKey =
   | 'baby'
   | 'package';
 
+export interface UserProfile {
+  uid: string;
+  username: string;
+  usernameLower: string;
+  email: string;
+  photoDataUrl?: string | null;
+  dietTags?: string[];
+}
+
+export interface Friendship {
+  id: string;
+  participants: string[];
+  requesterId: string;
+  requesterUsername: string;
+  recipientId: string;
+  recipientUsername: string;
+  status: 'pending' | 'accepted';
+}
+
+export interface ShoppingSpace {
+  id: string;
+  name: string;
+  ownerId: string;
+  memberIds: string[];
+}
+
+export interface SpaceMember {
+  uid: string;
+  username: string;
+  role: 'owner' | 'member';
+  memberIds: string[];
+}
+
 export interface Category {
   id: string;
   name: string;
   icon: CategoryIconKey;
   isCustom?: boolean;
+  memberIds?: string[];
 }
 
 export interface ShoppingItem {
@@ -26,7 +60,14 @@ export interface ShoppingItem {
   store: string;
   categoryId: string;
   checked: boolean;
-  sourceRecipeTitle?: string;
+  checkedByUid: string | null;
+  checkedByUsername: string | null;
+  assignedToUid: string | null;
+  assignedToUsername: string | null;
+  addedByUid: string;
+  addedByUsername: string;
+  sourceRecipeTitle: string;
+  memberIds?: string[];
   createdAt: number;
 }
 
@@ -44,5 +85,8 @@ export interface Recipe {
   title: string;
   notes: string;
   ingredients: RecipeIngredient[];
+  createdByUid?: string;
+  createdByUsername?: string;
+  memberIds?: string[];
   createdAt: number;
 }
