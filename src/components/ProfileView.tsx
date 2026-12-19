@@ -2,6 +2,7 @@ import {
   AtSign,
   Camera,
   Check,
+  ExternalLink,
   KeyRound,
   Leaf,
   LogOut,
@@ -11,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
-import { auth } from '../firebase';
+import { auth, firebaseProjectId } from '../firebase';
 import { UserProfile } from '../types/ecart';
 
 const PRESET_DIET_TAGS = [
@@ -41,6 +42,7 @@ interface ProfileViewProps {
     currentPassword: string
   ) => Promise<{ status: 'updated' | 'verification_sent'; email: string }>;
   onChangePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  onCreatePassword: (newPassword: string) => Promise<void>;
   onSendPasswordReset: () => Promise<void>;
   onSignOut: () => Promise<void>;
 }
@@ -85,13 +87,26 @@ function mapAuthError(err: unknown): string {
     case 'auth/requires-recent-login':
       return 'Por segurança, saia e entre novamente na conta antes de fazer essa alteração.';
     case 'auth/email-already-in-use':
+    case 'auth/credential-already-in-use':
       return 'Esse e-mail já está em uso por outra conta.';
     case 'auth/invalid-email':
       return 'Digite um endereço de e-mail válido.';
     case 'auth/weak-password':
       return 'A nova senha precisa ter pelo menos 6 caracteres.';
     case 'auth/operation-not-allowed':
-      return 'Esta ação não está habilitada no projeto Firebase.';
+      return 'O método E-mail/senha ainda não está ativado no Console do Firebase.';
+    case 'auth/unauthorized-domain':
+      return `O domínio "${window.location.hostname}" não está autorizado no Firebase.`;
+    case 'auth/provider-already-linked':
+      return 'Sua conta já possui uma senha cadastrada. Atualize a página para alterá-la.';
+    case 'auth/too-many-requests':
+      return 'Muitas tentativas seguidas. Aguarde alguns minutos e tente novamente.';
+    case 'auth/popup-blocked':
+      return 'O navegador bloqueou a janela de confirmação do Google. Libere pop-ups e tente novamente.';
+    case 'auth/popup-closed-by-user':
+      return 'Confirmação cancelada antes de concluir.';
+    case 'auth/expired-action-code':
+      return 'O link expirou ou já foi usado. Crie a senha diretamente aqui ou peça um novo link.';
     default:
       return err instanceof Error ? err.message : 'Não foi possível concluir a alteração.';
   }
@@ -106,12 +121,14 @@ export function ProfileView({
   onUpdateUsername,
   onChangeEmail,
   onChangePassword,
+  onCreatePassword,
   onSendPasswordReset,
   onSignOut,
 }: ProfileViewProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const hasPasswordProvider =
-    auth.currentUser?.providerData.some((p) => p.providerId === 'password') ?? false;
+  const [hasPasswordProvider, setHasPasswordProvider] = useState(
+    () => auth.currentUser?.providerData.some((p) => p.providerId === 'password') ?? false
+  );
 
   // Photo state
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -142,6 +159,7 @@ export function ProfileView({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordError, setPasswordError] = useState('');
+  const [passwordErrorHelp, setPasswordErrorHelp] = useState<'none' | 'enable-email' | 'authorize-domain'>('none');
   const [passwordFeedback, setPasswordFeedback] = useState('');
 
   useEffect(() => {
@@ -151,6 +169,12 @@ export function ProfileView({
   useEffect(() => {
     setNewEmail(currentUser.email);
   }, [currentUser.email]);
+
+  useEffect(() => {
+    setHasPasswordProvider(
+      auth.currentUser?.providerData.some((p) => p.providerId === 'password') ?? false
+    );
+  }, [currentUser.uid]);
 
   const initials = currentUser.username.slice(0, 2).toUpperCase();
 
@@ -292,6 +316,7 @@ export function ProfileView({
   const handlePasswordSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setPasswordError('');
+    setPasswordErrorHelp('none');
     setPasswordFeedback('');
 
     if (newPassword.length < 6) {
@@ -311,6 +336,42 @@ export function ProfileView({
       setConfirmPassword('');
       setPasswordFeedback('Senha atualizada com sucesso.');
     } catch (err) {
+      const code = (err as { code?: string })?.code ?? '';
+      if (code === 'auth/operation-not-allowed') setPasswordErrorHelp('enable-email');
+      if (code === 'auth/unauthorized-domain') setPasswordErrorHelp('authorize-domain');
+      setPasswordError(mapAuthError(err));
+    } finally {
+      setPasswordBusy(false);
+    }
+  };
+
+  const handleCreatePasswordSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setPasswordError('');
+    setPasswordErrorHelp('none');
+    setPasswordFeedback('');
+
+    if (newPassword.length < 6) {
+      setPasswordError('A nova senha precisa ter pelo menos 6 caracteres.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('A confirmação não coincide com a nova senha.');
+      return;
+    }
+
+    setPasswordBusy(true);
+    try {
+      await onCreatePassword(newPassword);
+      setHasPasswordProvider(true);
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordFeedback('Senha criada com sucesso! Agora você também pode entrar com e-mail e senha.');
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? '';
+      if (code === 'auth/operation-not-allowed') setPasswordErrorHelp('enable-email');
+      if (code === 'auth/unauthorized-domain') setPasswordErrorHelp('authorize-domain');
+      if (code === 'auth/provider-already-linked') setHasPasswordProvider(true);
       setPasswordError(mapAuthError(err));
     } finally {
       setPasswordBusy(false);
@@ -319,14 +380,18 @@ export function ProfileView({
 
   const handlePasswordReset = async () => {
     setPasswordError('');
+    setPasswordErrorHelp('none');
     setPasswordFeedback('');
     setPasswordBusy(true);
     try {
       await onSendPasswordReset();
       setPasswordFeedback(
-        `Enviamos um link para ${currentUser.email} para definir ou redefinir sua senha.`
+        `Novo link enviado para ${currentUser.email}. Abra apenas o e-mail mais recente (links anteriores deixam de valer).`
       );
     } catch (err) {
+      const code = (err as { code?: string })?.code ?? '';
+      if (code === 'auth/operation-not-allowed') setPasswordErrorHelp('enable-email');
+      if (code === 'auth/unauthorized-domain') setPasswordErrorHelp('authorize-domain');
       setPasswordError(mapAuthError(err));
     } finally {
       setPasswordBusy(false);
@@ -685,7 +750,31 @@ export function ProfileView({
                 </div>
 
                 {passwordError && (
-                  <p className="text-xs font-semibold text-[#edafb8]">{passwordError}</p>
+                  <div className="rounded-2xl bg-[#364143] border border-[#edafb8]/40 p-3 space-y-1.5">
+                    <p className="text-xs font-semibold text-[#edafb8]">{passwordError}</p>
+                    {passwordErrorHelp === 'enable-email' && (
+                      <a
+                        href={`https://console.firebase.google.com/project/${firebaseProjectId}/authentication/providers`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#b0c4b1] underline"
+                      >
+                        Ativar E-mail/senha no Console Firebase
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                    {passwordErrorHelp === 'authorize-domain' && (
+                      <a
+                        href={`https://console.firebase.google.com/project/${firebaseProjectId}/authentication/settings`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#b0c4b1] underline"
+                      >
+                        Autorizar domínio no Console Firebase
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
                 )}
                 {passwordFeedback && (
                   <p className="text-xs font-semibold text-[#b0c4b1]">{passwordFeedback}</p>
@@ -698,29 +787,102 @@ export function ProfileView({
                 >
                   {passwordBusy ? 'Salvando...' : 'Atualizar senha'}
                 </button>
+
+                <button
+                  type="button"
+                  disabled={passwordBusy}
+                  onClick={() => void handlePasswordReset()}
+                  className="w-full min-h-[40px] px-3 py-1.5 text-xs font-semibold text-[#b0c4b1] hover:underline cursor-pointer disabled:opacity-60"
+                >
+                  Esqueceu a senha atual? Enviar link por e-mail
+                </button>
               </form>
             ) : (
-              <div className="space-y-3">
+              <form onSubmit={handleCreatePasswordSubmit} className="space-y-3">
                 <p className="text-xs text-[#dedbd2]/80 leading-relaxed">
-                  Sua conta foi conectada com o Google. Você pode continuar entrando pelo Google ou enviar um link para definir uma senha de acesso.
+                  Sua conta entra com o Google. Defina uma senha diretamente abaixo (sem precisar de link por e-mail) para também poder entrar com e-mail e senha.
                 </p>
 
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label htmlFor="profile-create-pw" className="block text-xs font-semibold text-[#f7e1d7]/85">
+                      Nova senha
+                    </label>
+                    <input
+                      id="profile-create-pw"
+                      type="password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Mínimo 6 caracteres"
+                      autoComplete="new-password"
+                      className="w-full min-h-[44px] px-4 py-2 rounded-2xl bg-[#364143] text-[#dedbd2] placeholder:text-[#dedbd2]/45 border border-[#dedbd2]/15 focus:outline-none focus:border-[#edafb8] text-sm"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="profile-create-confirm-pw" className="block text-xs font-semibold text-[#f7e1d7]/85">
+                      Confirmar senha
+                    </label>
+                    <input
+                      id="profile-create-confirm-pw"
+                      type="password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Repita a senha"
+                      autoComplete="new-password"
+                      className="w-full min-h-[44px] px-4 py-2 rounded-2xl bg-[#364143] text-[#dedbd2] placeholder:text-[#dedbd2]/45 border border-[#dedbd2]/15 focus:outline-none focus:border-[#edafb8] text-sm"
+                    />
+                  </div>
+                </div>
+
                 {passwordError && (
-                  <p className="text-xs font-semibold text-[#edafb8]">{passwordError}</p>
+                  <div className="rounded-2xl bg-[#364143] border border-[#edafb8]/40 p-3 space-y-1.5">
+                    <p className="text-xs font-semibold text-[#edafb8]">{passwordError}</p>
+                    {passwordErrorHelp === 'enable-email' && (
+                      <a
+                        href={`https://console.firebase.google.com/project/${firebaseProjectId}/authentication/providers`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#b0c4b1] underline"
+                      >
+                        Ativar E-mail/senha no Console Firebase
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                    {passwordErrorHelp === 'authorize-domain' && (
+                      <a
+                        href={`https://console.firebase.google.com/project/${firebaseProjectId}/authentication/settings`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#b0c4b1] underline"
+                      >
+                        Autorizar domínio no Console Firebase
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
                 )}
                 {passwordFeedback && (
                   <p className="text-xs font-semibold text-[#b0c4b1]">{passwordFeedback}</p>
                 )}
 
                 <button
+                  type="submit"
+                  disabled={passwordBusy || !newPassword || !confirmPassword}
+                  className="w-full min-h-[44px] px-4 py-2 rounded-2xl bg-[#edafb8] hover:bg-[#f7e1d7] text-[#232b2d] text-sm font-bold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {passwordBusy ? 'Salvando...' : 'Criar senha'}
+                </button>
+
+                <button
                   type="button"
                   disabled={passwordBusy}
                   onClick={() => void handlePasswordReset()}
-                  className="w-full min-h-[44px] px-4 py-2 rounded-2xl bg-[#364143] hover:bg-[#556466] text-[#f7e1d7] border border-[#dedbd2]/15 text-sm font-bold transition-colors cursor-pointer disabled:opacity-60"
+                  className="w-full min-h-[40px] px-3 py-1.5 text-xs font-semibold text-[#b0c4b1] hover:underline cursor-pointer disabled:opacity-60"
                 >
-                  {passwordBusy ? 'Enviando...' : 'Enviar link por e-mail para criar senha'}
+                  Prefiro receber um link por e-mail
                 </button>
-              </div>
+              </form>
             )}
           </section>
         </div>

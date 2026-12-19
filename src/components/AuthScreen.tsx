@@ -52,7 +52,7 @@ export function AuthScreen({ pendingGoogleUser, onProfileReady }: AuthScreenProp
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [needsConsoleEnable, setNeedsConsoleEnable] = useState(false);
+  const [errorHelp, setErrorHelp] = useState<'none' | 'enable-email' | 'authorize-domain'>('none');
 
   const handleCompleteGoogleUsername = async (e: FormEvent) => {
     e.preventDefault();
@@ -89,7 +89,7 @@ export function AuthScreen({ pendingGoogleUser, onProfileReady }: AuthScreenProp
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    setNeedsConsoleEnable(false);
+    setErrorHelp('none');
 
     if (mode === 'register') {
       const formatErr = validateUsernameFormat(username);
@@ -127,7 +127,7 @@ export function AuthScreen({ pendingGoogleUser, onProfileReady }: AuthScreenProp
       } catch (err) {
         const code = (err as { code?: string })?.code ?? '';
         if (code === 'auth/operation-not-allowed') {
-          setNeedsConsoleEnable(true);
+          setErrorHelp('enable-email');
           setError(
             'O login por E-mail e Senha ainda precisa ser ativado no Console do Firebase.'
           );
@@ -173,7 +173,7 @@ export function AuthScreen({ pendingGoogleUser, onProfileReady }: AuthScreenProp
       } catch (err) {
         const code = (err as { code?: string })?.code ?? '';
         if (code === 'auth/operation-not-allowed') {
-          setNeedsConsoleEnable(true);
+          setErrorHelp('enable-email');
           setError(
             'O login por E-mail e Senha ainda precisa ser ativado no Console do Firebase.'
           );
@@ -194,14 +194,34 @@ export function AuthScreen({ pendingGoogleUser, onProfileReady }: AuthScreenProp
 
   const handleGoogleSignIn = async () => {
     setError('');
-    setNeedsConsoleEnable(false);
+    setErrorHelp('none');
     setLoading(true);
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
       const code = (err as { code?: string })?.code ?? '';
-      if (code !== 'auth/popup-closed-by-user') {
-        setError('Não foi possível entrar com o Google. Tente novamente.');
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return;
+      }
+      if (code === 'auth/unauthorized-domain') {
+        const host = window.location.hostname || 'este domínio';
+        setErrorHelp('authorize-domain');
+        setError(`O domínio "${host}" ainda não está autorizado no Firebase para login com Google.`);
+      } else if (code === 'auth/popup-blocked') {
+        setError('O navegador bloqueou a janela de login do Google. Libere pop-ups para este site e tente novamente.');
+      } else if (code === 'auth/network-request-failed') {
+        setError('Falha de rede ao conectar com o Google. Verifique sua conexão e tente novamente.');
+      } else if (code === 'auth/operation-not-allowed') {
+        setErrorHelp('enable-email');
+        setError('O login com Google não está ativado no Console do Firebase.');
+      } else if (code === 'auth/account-exists-with-different-credential') {
+        setError('Este e-mail já está cadastrado com outro método de login. Entre com e-mail e senha.');
+      } else {
+        setError(
+          code
+            ? `Não foi possível entrar com o Google (${code}).`
+            : 'Não foi possível entrar com o Google. Tente novamente.'
+        );
       }
     } finally {
       setLoading(false);
@@ -380,7 +400,7 @@ export function AuthScreen({ pendingGoogleUser, onProfileReady }: AuthScreenProp
             {error && (
               <div className="rounded-2xl bg-[#364143] border border-[#edafb8]/40 p-3 space-y-2">
                 <p className="text-xs font-semibold text-[#edafb8]">{error}</p>
-                {needsConsoleEnable && (
+                {errorHelp === 'enable-email' && (
                   <p className="text-xs text-[#dedbd2]/85 leading-relaxed">
                     No Console do Firebase, acesse{' '}
                     <span className="font-bold text-[#f7e1d7]">
@@ -394,6 +414,28 @@ export function AuthScreen({ pendingGoogleUser, onProfileReady }: AuthScreenProp
                       className="inline-flex items-center gap-1 font-bold text-[#b0c4b1] underline"
                     >
                       Abrir Console Firebase
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </p>
+                )}
+                {errorHelp === 'authorize-domain' && (
+                  <p className="text-xs text-[#dedbd2]/85 leading-relaxed">
+                    No Console do Firebase, acesse{' '}
+                    <span className="font-bold text-[#f7e1d7]">
+                      Authentication → Settings → Authorized domains
+                    </span>{' '}
+                    e adicione{' '}
+                    <span className="font-bold text-[#f7e1d7] break-all">
+                      {window.location.hostname}
+                    </span>
+                    .{' '}
+                    <a
+                      href={`https://console.firebase.google.com/project/${firebaseProjectId}/authentication/settings`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-bold text-[#b0c4b1] underline"
+                    >
+                      Abrir domínios autorizados
                       <ExternalLink className="w-3 h-3" />
                     </a>
                   </p>

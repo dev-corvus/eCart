@@ -1,6 +1,8 @@
 import {
   EmailAuthProvider,
+  linkWithCredential,
   reauthenticateWithCredential,
+  reauthenticateWithPopup,
   sendPasswordResetEmail,
   updateEmail,
   updatePassword,
@@ -21,7 +23,14 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { buildStarterItems, buildStarterRecipes, DEFAULT_CATEGORIES } from '../data/defaults';
-import { auth, db, handleFirestoreError, hashEmail, OperationType } from '../firebase';
+import {
+  auth,
+  db,
+  googleProvider,
+  handleFirestoreError,
+  hashEmail,
+  OperationType,
+} from '../firebase';
 import {
   CategoryIconKey,
   RecipeIngredient,
@@ -320,6 +329,30 @@ export async function changeUserPassword(
 
 export async function sendResetPasswordEmail(email: string): Promise<void> {
   await sendPasswordResetEmail(auth, email.trim());
+}
+
+export async function linkPasswordToGoogleAccount(
+  email: string,
+  newPassword: string
+): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser) throw new Error('Faça login novamente para criar uma senha.');
+  if (newPassword.length < 6) {
+    throw new Error('A nova senha precisa ter pelo menos 6 caracteres.');
+  }
+
+  const credential = EmailAuthProvider.credential(email.trim(), newPassword);
+  try {
+    await linkWithCredential(fbUser, credential);
+  } catch (err) {
+    const code = (err as { code?: string })?.code ?? '';
+    if (code === 'auth/requires-recent-login') {
+      await reauthenticateWithPopup(fbUser, googleProvider);
+      await linkWithCredential(fbUser, credential);
+      return;
+    }
+    throw err;
+  }
 }
 
 async function seedPersonalSpace(uid: string, username: string): Promise<void> {

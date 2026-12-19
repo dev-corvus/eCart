@@ -32,6 +32,7 @@ import {
   deleteRecipeFromSpace,
   ensureUserHasSpace,
   getUserProfile,
+  linkPasswordToGoogleAccount,
   removeMemberFromSpace,
   saveRecipeInSpace,
   sendMarketFriendInvite,
@@ -826,6 +827,10 @@ function ECartWorkspace() {
             onChangePassword={async (curPw, newPw) => {
               await changeUserPassword(currentUser, curPw, newPw);
               showToast('Senha atualizada com sucesso');
+            }}
+            onCreatePassword={async (newPw) => {
+              await linkPasswordToGoogleAccount(currentUser.email, newPw);
+              showToast('Senha criada com sucesso');
             }}
             onSendPasswordReset={async () => {
               await sendResetPasswordEmail(currentUser.email);
