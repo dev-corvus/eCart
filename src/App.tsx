@@ -783,6 +783,20 @@ function ECartWorkspace() {
               });
               setItemSheetOpen(true);
             }}
+            onQuickAddCatalogItem={async (data) => {
+              if (!activeSpace) return;
+              await createItemInSpace(activeSpace, currentUser, {
+                name: data.name,
+                shortDescription: '',
+                store: data.store?.trim() || 'Mercado',
+                categoryId: data.categoryId,
+                assignedToUid: data.assigneeUid,
+                assignedToUsername: data.assigneeUsername,
+              });
+              const catName =
+                categories.find((c) => c.id === data.categoryId)?.name ?? 'Lista';
+              showToast(`${data.name} adicionado em ${catName}`);
+            }}
             onOpenCategories={() => setCategorySheetOpen(true)}
             onOpenStores={() => setStoreSheetOpen(true)}
           />

@@ -15,6 +15,11 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
+  normalizeSearchText,
+  resolveCatalogCategoryId,
+  searchBrazilianCatalog,
+} from '../data/brazilianCatalog';
+import {
   Category,
   ShoppingItem,
   SpaceMember,
@@ -45,6 +50,13 @@ interface ShoppingListViewProps {
     store: string | null,
     assigneeUid: string | null
   ) => void;
+  onQuickAddCatalogItem: (data: {
+    name: string;
+    categoryId: string;
+    store: string | null;
+    assigneeUid: string | null;
+    assigneeUsername: string | null;
+  }) => Promise<void>;
   onOpenCategories: () => void;
   onOpenStores: () => void;
 }
@@ -65,6 +77,7 @@ export function ShoppingListView({
   onClearChecked,
   onOpenNewItem,
   onOpenNewItemForCategory,
+  onQuickAddCatalogItem,
   onOpenCategories,
   onOpenStores,
 }: ShoppingListViewProps) {
@@ -73,6 +86,7 @@ export function ShoppingListView({
   const [showCheckedSection, setShowCheckedSection] = useState(true);
   const [showProgressChecked, setShowProgressChecked] = useState(false);
   const [confirmClearCart, setConfirmClearCart] = useState(false);
+  const [addingSuggestionKey, setAddingSuggestionKey] = useState<string | null>(null);
 
   const filteredItems = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -161,6 +175,44 @@ export function ShoppingListView({
       : assigneeFilter !== 'all' && assigneeFilter !== 'unassigned'
         ? assigneeFilter
         : null;
+  const resolvedFilterAssigneeUsername = resolvedFilterAssigneeUid
+    ? members.find((m) => m.uid === resolvedFilterAssigneeUid)?.username ??
+      (resolvedFilterAssigneeUid === currentUser.uid ? currentUser.username : null)
+    : null;
+
+  const catalogSuggestions = useMemo(
+    () => searchBrazilianCatalog(searchQuery, 8),
+    [searchQuery]
+  );
+
+  const pendingItemNamesNormalized = useMemo(
+    () =>
+      new Set(
+        items.filter((i) => !i.checked).map((i) => normalizeSearchText(i.name))
+      ),
+    [items]
+  );
+
+  const hasExactSuggestionMatch = useMemo(() => {
+    const q = normalizeSearchText(searchQuery);
+    if (!q) return false;
+    return catalogSuggestions.some((s) => normalizeSearchText(s.name) === q);
+  }, [catalogSuggestions, searchQuery]);
+
+  const handleQuickAddSuggestion = async (name: string, categoryId: string) => {
+    setAddingSuggestionKey(name);
+    try {
+      await onQuickAddCatalogItem({
+        name,
+        categoryId,
+        store: resolvedFilterStore,
+        assigneeUid: resolvedFilterAssigneeUid,
+        assigneeUsername: resolvedFilterAssigneeUsername,
+      });
+    } finally {
+      setAddingSuggestionKey(null);
+    }
+  };
 
   const totalCount = filteredItems.length;
   const checkedCount = checkedItems.length;
@@ -235,10 +287,105 @@ export function ShoppingListView({
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label="Limpar busca"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl text-[#dedbd2]/70 hover:text-[#f7e1d7] transition-colors"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl text-[#dedbd2]/70 hover:text-[#f7e1d7] transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
+          )}
+
+          {/* Direct Catalog Quick-Add Dropdown */}
+          {searchQuery.trim().length >= 2 && (
+            <div className="mt-2 lg:mt-0 lg:absolute lg:left-0 lg:right-0 lg:top-full lg:mt-1.5 z-30 rounded-2xl bg-[#364143] border border-[#dedbd2]/15 shadow-2xl overflow-hidden">
+              <div className="px-3.5 py-2 border-b border-[#dedbd2]/10 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#b0c4b1]">
+                  Adicionar direto à lista
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="text-xs font-semibold text-[#dedbd2]/70 hover:text-[#f7e1d7] cursor-pointer"
+                >
+                  Fechar
+                </button>
+              </div>
+              <ul className="divide-y divide-[#dedbd2]/10 max-h-72 overflow-y-auto">
+                {catalogSuggestions.map((suggestion) => {
+                  const catId = resolveCatalogCategoryId(suggestion, categories);
+                  const cat = categoryMap.get(catId);
+                  const alreadyInList = pendingItemNamesNormalized.has(
+                    normalizeSearchText(suggestion.name)
+                  );
+                  const isAdding = addingSuggestionKey === suggestion.name;
+
+                  return (
+                    <li key={suggestion.name}>
+                      <button
+                        type="button"
+                        disabled={isAdding}
+                        onClick={() => void handleQuickAddSuggestion(suggestion.name, catId)}
+                        className="w-full min-h-[48px] px-3.5 py-2 flex items-center justify-between gap-3 text-left hover:bg-[#556466]/45 transition-colors cursor-pointer disabled:opacity-60"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="w-8 h-8 rounded-xl bg-[#3f4b4d] text-[#edafb8] flex items-center justify-center shrink-0">
+                            <CategoryIcon icon={cat?.icon ?? 'package'} className="w-4 h-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-[#dedbd2] truncate">
+                              {suggestion.name}
+                            </p>
+                            <p className="text-xs text-[#b0c4b1] truncate">
+                              {cat?.name ?? 'Outros'}
+                              {alreadyInList ? ' · Já está na lista' : ''}
+                            </p>
+                          </div>
+                        </div>
+
+                        <span className="min-h-[34px] px-3 py-1 rounded-xl bg-[#edafb8] text-[#232b2d] text-xs font-bold inline-flex items-center gap-1 shrink-0">
+                          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{isAdding ? '...' : 'Adicionar'}</span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+
+                {!hasExactSuggestionMatch && (
+                  <li>
+                    <button
+                      type="button"
+                      disabled={addingSuggestionKey === searchQuery.trim()}
+                      onClick={() =>
+                        void handleQuickAddSuggestion(
+                          searchQuery.trim(),
+                          categoryMap.has('cat-outros')
+                            ? 'cat-outros'
+                            : categories[0]?.id ?? 'cat-outros'
+                        )
+                      }
+                      className="w-full min-h-[48px] px-3.5 py-2 flex items-center justify-between gap-3 text-left hover:bg-[#556466]/45 transition-colors cursor-pointer disabled:opacity-60"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-8 h-8 rounded-xl bg-[#3f4b4d] text-[#b0c4b1] flex items-center justify-center shrink-0">
+                          <Plus className="w-4 h-4" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-[#f7e1d7] truncate">
+                            Adicionar &ldquo;{searchQuery.trim()}&rdquo;
+                          </p>
+                          <p className="text-xs text-[#dedbd2]/70 truncate">
+                            Item personalizado · {categoryMap.get('cat-outros')?.name ?? 'Outros'}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="min-h-[34px] px-3 py-1 rounded-xl bg-[#b0c4b1] text-[#232b2d] text-xs font-bold inline-flex items-center gap-1 shrink-0">
+                        <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Criar</span>
+                      </span>
+                    </button>
+                  </li>
+                )}
+              </ul>
+            </div>
           )}
         </div>
 

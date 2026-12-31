@@ -1,5 +1,9 @@
 import { FolderPlus, Pencil, Plus, X } from 'lucide-react';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import {
+  resolveCatalogCategoryId,
+  searchBrazilianCatalog,
+} from '../data/brazilianCatalog';
 import {
   Category,
   ShoppingItem,
@@ -101,6 +105,11 @@ export function ItemFormSheet({
     categories,
   ]);
 
+  const catalogSuggestions = useMemo(() => {
+    if (editingItem) return [];
+    return searchBrazilianCatalog(name, 6);
+  }, [name, editingItem]);
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e: FormEvent) => {
@@ -179,9 +188,35 @@ export function ItemFormSheet({
                 setName(e.target.value);
                 if (error) setError('');
               }}
-              placeholder="Ex.: Leite integral, Sabão em pó..."
+              placeholder="Ex.: Banana prata, Feijão carioca, Sabão em pó..."
               className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-[#364143] text-[#dedbd2] placeholder:text-[#dedbd2]/45 border border-[#dedbd2]/15 focus:outline-none focus:border-[#edafb8] text-base"
             />
+            {catalogSuggestions.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {catalogSuggestions.map((suggestion) => {
+                  const targetCatId = resolveCatalogCategoryId(suggestion, categories);
+                  const catName =
+                    categories.find((c) => c.id === targetCatId)?.name ?? 'Outros';
+                  return (
+                    <button
+                      key={suggestion.name}
+                      type="button"
+                      onClick={() => {
+                        setName(suggestion.name);
+                        if (!defaultCategoryId) {
+                          setCategoryId(targetCatId);
+                        }
+                        if (error) setError('');
+                      }}
+                      className="min-h-[34px] px-3 py-1 rounded-xl bg-[#364143] hover:bg-[#556466] border border-[#dedbd2]/12 text-xs text-[#f7e1d7] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <span className="font-semibold">{suggestion.name}</span>
+                      <span className="text-[#b0c4b1]">{catName}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {error && <p className="text-xs font-semibold text-[#edafb8]">{error}</p>}
           </div>
 
