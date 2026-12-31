@@ -12,6 +12,26 @@ export type CategoryIconKey =
   | 'baby'
   | 'package';
 
+export type StoreIconKey =
+  | 'store'
+  | 'cart'
+  | 'warehouse'
+  | 'leaf'
+  | 'pill'
+  | 'croissant'
+  | 'beef'
+  | 'coffee'
+  | 'wine'
+  | 'paw'
+  | 'home'
+  | 'globe';
+
+export interface StorePlace {
+  id: string;
+  name: string;
+  icon: StoreIconKey;
+}
+
 export interface UserProfile {
   uid: string;
   username: string;
@@ -19,6 +39,7 @@ export interface UserProfile {
   email: string;
   photoDataUrl?: string | null;
   dietTags?: string[];
+  customStores?: StorePlace[];
 }
 
 export interface Friendship {

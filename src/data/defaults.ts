@@ -1,4 +1,4 @@
-import { Category, Recipe, ShoppingItem } from '../types/ecart';
+import { Category, Recipe, ShoppingItem, StorePlace } from '../types/ecart';
 
 export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'cat-alimentos', name: 'Alimentos', icon: 'utensils', isCustom: false },
@@ -11,13 +11,15 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'cat-outros', name: 'Outros', icon: 'package', isCustom: false },
 ];
 
-export const DEFAULT_STORES: string[] = [
-  'Mercado Central',
-  'Atacadão',
-  'Sacolão',
-  'Farmácia',
-  'Padaria',
+export const DEFAULT_STORE_PLACES: StorePlace[] = [
+  { id: 'store-mercado', name: 'Mercado Central', icon: 'cart' },
+  { id: 'store-atacadao', name: 'Atacadão', icon: 'warehouse' },
+  { id: 'store-sacolao', name: 'Sacolão', icon: 'leaf' },
+  { id: 'store-farmacia', name: 'Farmácia', icon: 'pill' },
+  { id: 'store-padaria', name: 'Padaria', icon: 'croissant' },
 ];
+
+export const DEFAULT_STORES: string[] = DEFAULT_STORE_PLACES.map((s) => s.name);
 
 export function buildStarterItems(uid: string, username: string): Omit<ShoppingItem, 'createdAt'>[] {
   return [

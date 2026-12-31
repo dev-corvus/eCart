@@ -91,9 +91,31 @@ service cloud.firestore {
         && (tags.size() == 0 || (tags[0] is string && tags[0].size() >= 1 && tags[0].size() <= 40));
     }
 
+    function isValidCustomStores(stores) {
+      return stores is list
+        && stores.size() <= 30
+        && (
+          stores.size() == 0
+          || (
+            stores[0] is map
+            && stores[0].keys().hasAll(['id', 'name', 'icon'])
+            && stores[0].keys().hasOnly(['id', 'name', 'icon'])
+            && stores[0].id is string
+            && stores[0].id.size() >= 1
+            && stores[0].id.size() <= 64
+            && stores[0].name is string
+            && stores[0].name.size() >= 1
+            && stores[0].name.size() <= 60
+            && stores[0].icon is string
+            && stores[0].icon.size() >= 1
+            && stores[0].icon.size() <= 30
+          )
+        );
+    }
+
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'username', 'usernameLower', 'email', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'username', 'usernameLower', 'email', 'photoDataUrl', 'dietTags', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'username', 'usernameLower', 'email', 'photoDataUrl', 'dietTags', 'customStores', 'createdAt', 'updatedAt'])
         && data.uid == userId
         && isValidUsername(data.username)
         && isValidUsernameLower(data.usernameLower)
@@ -102,6 +124,7 @@ service cloud.firestore {
         && data.email.size() <= 160
         && (!('photoDataUrl' in data) || data.photoDataUrl == null || (data.photoDataUrl is string && data.photoDataUrl.size() <= 150000))
         && (!('dietTags' in data) || isValidDietTags(data.dietTags))
+        && (!('customStores' in data) || isValidCustomStores(data.customStores))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -325,6 +348,8 @@ service cloud.firestore {
           || (incoming().diff(existing()).affectedKeys().hasOnly(['photoDataUrl', 'updatedAt'])
             && incoming().email == existing().email)
           || (incoming().diff(existing()).affectedKeys().hasOnly(['dietTags', 'updatedAt'])
+            && incoming().email == existing().email)
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['customStores', 'updatedAt'])
             && incoming().email == existing().email)
           || (incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt'])
             && incoming().email == request.auth.token.email)

@@ -38,6 +38,10 @@
           "type": "array",
           "description": "Bounded list of up to 20 diet and food preference tags."
         },
+        "customStores": {
+          "type": "array",
+          "description": "Bounded list of up to 30 personalized places to buy with id, name (max 60), and icon (max 30)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"

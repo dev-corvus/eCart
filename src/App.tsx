@@ -13,8 +13,9 @@ import { ProfileView } from './components/ProfileView';
 import { RecipeFormSheet } from './components/RecipeFormSheet';
 import { RecipesView } from './components/RecipesView';
 import { ShoppingListView } from './components/ShoppingListView';
+import { StoreManagerSheet } from './components/StoreManagerSheet';
 import { Toast, ToastMessage } from './components/Toast';
-import { DEFAULT_CATEGORIES, DEFAULT_STORES } from './data/defaults';
+import { DEFAULT_CATEGORIES, DEFAULT_STORE_PLACES } from './data/defaults';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import {
   acceptMarketFriendInvite,
@@ -43,6 +44,7 @@ import {
   updateRecipeIngredientsInSpace,
   updateUserDietTags,
   updateUserPhoto,
+  updateUserStores,
   updateUserUsername,
 } from './services/ecartService';
 import {
@@ -82,7 +84,19 @@ function ECartWorkspace() {
   // Modals / Bottom Sheets
   const [itemSheetOpen, setItemSheetOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ShoppingItem | null>(null);
+  const [itemDefaults, setItemDefaults] = useState<{
+    categoryId: string | null;
+    store: string | null;
+    assigneeUid: string | null;
+    blankUnselected: boolean;
+  }>({
+    categoryId: null,
+    store: null,
+    assigneeUid: null,
+    blankUnselected: false,
+  });
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
+  const [storeSheetOpen, setStoreSheetOpen] = useState(false);
   const [recipeSheetOpen, setRecipeSheetOpen] = useState(false);
   const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
 
@@ -334,13 +348,18 @@ function ECartWorkspace() {
     };
   }, [currentUser, activeSpace]);
 
+  const userStorePlaces = useMemo(
+    () => currentUser?.customStores ?? DEFAULT_STORE_PLACES,
+    [currentUser?.customStores]
+  );
+
   const availableStores = useMemo(() => {
-    const storeSet = new Set<string>(DEFAULT_STORES);
+    const storeSet = new Set<string>(userStorePlaces.map((s) => s.name));
     items.forEach((item) => {
       if (item.store.trim()) storeSet.add(item.store.trim());
     });
     return Array.from(storeSet);
-  }, [items]);
+  }, [userStorePlaces, items]);
 
   const pendingItemsCount = useMemo(
     () => items.filter((item) => !item.checked).length,
@@ -560,6 +579,12 @@ function ECartWorkspace() {
       setRecipeSheetOpen(true);
     } else {
       setEditingItem(null);
+      setItemDefaults({
+        categoryId: null,
+        store: null,
+        assigneeUid: null,
+        blankUnselected: false,
+      });
       setItemSheetOpen(true);
     }
   };
@@ -710,6 +735,7 @@ function ECartWorkspace() {
             members={members}
             items={items}
             categories={categories}
+            storePlaces={userStorePlaces}
             availableStores={availableStores}
             activeStore={activeStoreFilter}
             onSelectStore={setActiveStoreFilter}
@@ -723,9 +749,26 @@ function ECartWorkspace() {
             onClearChecked={() => void handleClearChecked()}
             onOpenNewItem={() => {
               setEditingItem(null);
+              setItemDefaults({
+                categoryId: null,
+                store: null,
+                assigneeUid: null,
+                blankUnselected: false,
+              });
+              setItemSheetOpen(true);
+            }}
+            onOpenNewItemForCategory={(categoryId, store, assigneeUid) => {
+              setEditingItem(null);
+              setItemDefaults({
+                categoryId,
+                store,
+                assigneeUid,
+                blankUnselected: true,
+              });
               setItemSheetOpen(true);
             }}
             onOpenCategories={() => setCategorySheetOpen(true)}
+            onOpenStores={() => setStoreSheetOpen(true)}
           />
         )}
 
@@ -797,8 +840,10 @@ function ECartWorkspace() {
         {activeTab === 'perfil' && (
           <ProfileView
             currentUser={currentUser}
+            storePlaces={userStorePlaces}
             spacesCount={spaces.length}
             friendsCount={friendships.filter((f) => f.status === 'accepted').length}
+            onOpenStores={() => setStoreSheetOpen(true)}
             onUpdatePhoto={async (photoDataUrl) => {
               await updateUserPhoto(currentUser.uid, photoDataUrl);
               setCurrentUser((prev) => (prev ? { ...prev, photoDataUrl } : prev));
@@ -857,16 +902,29 @@ function ECartWorkspace() {
         isOpen={itemSheetOpen}
         editingItem={editingItem}
         categories={categories}
+        storePlaces={userStorePlaces}
         stores={availableStores}
         members={members}
         currentUser={currentUser}
-        defaultStore={activeStoreFilter}
+        defaultStore={
+          itemDefaults.blankUnselected ? itemDefaults.store : activeStoreFilter
+        }
+        defaultCategoryId={itemDefaults.categoryId}
+        defaultAssigneeUid={itemDefaults.assigneeUid}
+        blankUnselected={itemDefaults.blankUnselected}
         onClose={() => {
           setItemSheetOpen(false);
           setEditingItem(null);
+          setItemDefaults({
+            categoryId: null,
+            store: null,
+            assigneeUid: null,
+            blankUnselected: false,
+          });
         }}
         onSave={handleSaveItem}
         onQuickCreateCategory={(catName) => handleAddCategory(catName, 'package')}
+        onOpenStores={() => setStoreSheetOpen(true)}
       />
 
       <CategoryManagerSheet
@@ -876,6 +934,17 @@ function ECartWorkspace() {
         onClose={() => setCategorySheetOpen(false)}
         onAddCategory={(name, icon) => void handleAddCategory(name, icon)}
         onDeleteCategory={(id) => void handleDeleteCategory(id)}
+      />
+
+      <StoreManagerSheet
+        isOpen={storeSheetOpen}
+        stores={userStorePlaces}
+        onClose={() => setStoreSheetOpen(false)}
+        onSaveStores={async (nextStores) => {
+          const saved = await updateUserStores(currentUser.uid, nextStores);
+          setCurrentUser((prev) => (prev ? { ...prev, customStores: saved } : prev));
+          showToast('Locais de compra atualizados');
+        }}
       />
 
       <RecipeFormSheet

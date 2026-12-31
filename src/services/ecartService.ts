@@ -35,6 +35,8 @@ import {
   CategoryIconKey,
   RecipeIngredient,
   ShoppingSpace,
+  StoreIconKey,
+  StorePlace,
   UserProfile,
 } from '../types/ecart';
 
@@ -82,6 +84,18 @@ export async function getUserProfile(uid: string): Promise<UserProfile | null> {
       dietTags: Array.isArray(data.dietTags)
         ? data.dietTags.filter((t): t is string => typeof t === 'string')
         : [],
+      customStores: Array.isArray(data.customStores)
+        ? data.customStores
+            .filter(
+              (s): s is Record<string, unknown> =>
+                Boolean(s) && typeof s === 'object' && typeof s.name === 'string' && typeof s.id === 'string'
+            )
+            .map((s) => ({
+              id: String(s.id).slice(0, 64),
+              name: String(s.name).slice(0, 60),
+              icon: (typeof s.icon === 'string' ? s.icon : 'store') as StoreIconKey,
+            }))
+        : undefined,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
@@ -127,6 +141,41 @@ export async function updateUserDietTags(
   try {
     await updateDoc(doc(db, 'users', uid), {
       dietTags: sanitized,
+      updatedAt: serverTimestamp(),
+    });
+    return sanitized;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateUserStores(
+  uid: string,
+  stores: StorePlace[]
+): Promise<StorePlace[]> {
+  const sanitized: StorePlace[] = [];
+  const seenNames = new Set<string>();
+
+  for (const raw of stores) {
+    const cleanName = raw.name.trim().slice(0, 60);
+    const cleanId = raw.id.trim().slice(0, 64) || `store_${Date.now()}_${sanitized.length}`;
+    const cleanIcon = (raw.icon || 'store').slice(0, 30) as StoreIconKey;
+    const key = cleanName.toLowerCase();
+    if (cleanName && !seenNames.has(key)) {
+      seenNames.add(key);
+      sanitized.push({
+        id: cleanId,
+        name: cleanName,
+        icon: cleanIcon,
+      });
+    }
+    if (sanitized.length >= 30) break;
+  }
+
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      customStores: sanitized,
       updatedAt: serverTimestamp(),
     });
     return sanitized;

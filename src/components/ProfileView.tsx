@@ -7,13 +7,16 @@ import {
   Leaf,
   LogOut,
   Mail,
+  Pencil,
   Plus,
+  Store,
   Trash2,
   X,
 } from 'lucide-react';
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import { auth, firebaseProjectId } from '../firebase';
-import { UserProfile } from '../types/ecart';
+import { StorePlace, UserProfile } from '../types/ecart';
+import { StoreIcon } from './StoreIcon';
 
 const PRESET_DIET_TAGS = [
   'Vegetariano',
@@ -32,8 +35,10 @@ const PRESET_DIET_TAGS = [
 
 interface ProfileViewProps {
   currentUser: UserProfile;
+  storePlaces: StorePlace[];
   spacesCount: number;
   friendsCount: number;
+  onOpenStores: () => void;
   onUpdatePhoto: (photoDataUrl: string | null) => Promise<void>;
   onUpdateDietTags: (tags: string[]) => Promise<void>;
   onUpdateUsername: (rawUsername: string) => Promise<void>;
@@ -114,8 +119,10 @@ function mapAuthError(err: unknown): string {
 
 export function ProfileView({
   currentUser,
+  storePlaces,
   spacesCount,
   friendsCount,
+  onOpenStores,
   onUpdatePhoto,
   onUpdateDietTags,
   onUpdateUsername,
@@ -488,104 +495,150 @@ export function ProfileView({
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Diet & Food Preference Tags */}
-        <section className="lg:col-span-6 rounded-3xl bg-[#3f4b4d] border border-[#dedbd2]/12 p-5 sm:p-6 space-y-5">
-          <div className="flex items-start gap-3">
-            <span className="w-10 h-10 rounded-2xl bg-[#364143] text-[#b0c4b1] flex items-center justify-center shrink-0">
-              <Leaf className="w-5 h-5" aria-hidden="true" />
-            </span>
-            <div className="space-y-0.5">
-              <h3 className="text-lg font-bold text-[#f7e1d7]">
-                Dietas e preferências alimentares
-              </h3>
-              <p className="text-xs text-[#dedbd2]/80">
-                Selecione opções prontas ou crie suas próprias tags. O ajudante do eCart usa essas preferências ao sugerir itens.
-              </p>
-            </div>
-          </div>
-
-          {/* Active Selected Tags */}
-          {dietTags.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-xs font-semibold text-[#b0c4b1] tabular-nums">
-                Suas tags ativas ({dietTags.length}/20)
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {dietTags.map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    disabled={tagsBusy}
-                    onClick={() => void handleRemoveTag(tag)}
-                    aria-label={`Remover tag ${tag}`}
-                    className="min-h-[38px] pl-3.5 pr-2.5 py-1.5 rounded-xl bg-[#edafb8] hover:bg-[#f7e1d7] text-[#232b2d] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
-                  >
-                    <span>{tag}</span>
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                ))}
+        {/* Left Column: Diet & Food Preference Tags + Personalized Places */}
+        <div className="lg:col-span-6 space-y-5">
+          <section className="rounded-3xl bg-[#3f4b4d] border border-[#dedbd2]/12 p-5 sm:p-6 space-y-5">
+            <div className="flex items-start gap-3">
+              <span className="w-10 h-10 rounded-2xl bg-[#364143] text-[#b0c4b1] flex items-center justify-center shrink-0">
+                <Leaf className="w-5 h-5" aria-hidden="true" />
+              </span>
+              <div className="space-y-0.5">
+                <h3 className="text-lg font-bold text-[#f7e1d7]">
+                  Dietas e preferências alimentares
+                </h3>
+                <p className="text-xs text-[#dedbd2]/80">
+                  Selecione opções prontas ou crie suas próprias tags. O ajudante do eCart usa essas preferências ao sugerir itens.
+                </p>
               </div>
             </div>
-          )}
 
-          {/* Custom Tag Form */}
-          <form onSubmit={handleAddCustomTag} className="space-y-2">
-            <label htmlFor="custom-diet-tag" className="block text-xs font-bold text-[#f7e1d7]">
-              Adicionar tag personalizada
-            </label>
-            <div className="flex gap-2">
-              <input
-                id="custom-diet-tag"
-                type="text"
-                value={customTagInput}
-                onChange={(e) => {
-                  setCustomTagInput(e.target.value);
-                  if (tagError) setTagError('');
-                }}
-                maxLength={40}
-                placeholder="Ex.: Alergia a soja, Prefiro integrais..."
-                className="flex-1 min-h-[44px] px-4 py-2 rounded-2xl bg-[#364143] text-[#dedbd2] placeholder:text-[#dedbd2]/45 border border-[#dedbd2]/15 focus:outline-none focus:border-[#edafb8] text-sm"
-              />
+            {/* Active Selected Tags */}
+            {dietTags.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-[#b0c4b1] tabular-nums">
+                  Suas tags ativas ({dietTags.length}/20)
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {dietTags.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      disabled={tagsBusy}
+                      onClick={() => void handleRemoveTag(tag)}
+                      aria-label={`Remover tag ${tag}`}
+                      className="min-h-[38px] pl-3.5 pr-2.5 py-1.5 rounded-xl bg-[#edafb8] hover:bg-[#f7e1d7] text-[#232b2d] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                    >
+                      <span>{tag}</span>
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Custom Tag Form */}
+            <form onSubmit={handleAddCustomTag} className="space-y-2">
+              <label htmlFor="custom-diet-tag" className="block text-xs font-bold text-[#f7e1d7]">
+                Adicionar tag personalizada
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="custom-diet-tag"
+                  type="text"
+                  value={customTagInput}
+                  onChange={(e) => {
+                    setCustomTagInput(e.target.value);
+                    if (tagError) setTagError('');
+                  }}
+                  maxLength={40}
+                  placeholder="Ex.: Alergia a soja, Prefiro integrais..."
+                  className="flex-1 min-h-[44px] px-4 py-2 rounded-2xl bg-[#364143] text-[#dedbd2] placeholder:text-[#dedbd2]/45 border border-[#dedbd2]/15 focus:outline-none focus:border-[#edafb8] text-sm"
+                />
+                <button
+                  type="submit"
+                  disabled={tagsBusy || !customTagInput.trim()}
+                  className="min-h-[44px] px-4 rounded-2xl bg-[#f7e1d7] hover:bg-[#edafb8] text-[#232b2d] text-sm font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  <span>Adicionar</span>
+                </button>
+              </div>
+              {tagError && <p className="text-xs font-semibold text-[#edafb8]">{tagError}</p>}
+            </form>
+
+            {/* Preset Quick-Select Buttons */}
+            <div className="space-y-2 pt-1">
+              <p className="text-xs font-semibold text-[#f7e1d7]/80">Sugestões rápidas</p>
+              <div className="flex flex-wrap gap-2">
+                {PRESET_DIET_TAGS.map((preset) => {
+                  const isSelected = dietTags.some(
+                    (t) => t.toLowerCase() === preset.toLowerCase()
+                  );
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      disabled={tagsBusy}
+                      onClick={() => void handleTogglePresetTag(preset)}
+                      className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 ${
+                        isSelected
+                          ? 'bg-[#b0c4b1] text-[#232b2d] font-bold'
+                          : 'bg-[#364143] text-[#dedbd2] hover:bg-[#556466] border border-[#dedbd2]/10'
+                      }`}
+                    >
+                      {isSelected && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
+                      <span>{preset}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+
+          {/* Personalized Places to Buy */}
+          <section className="rounded-3xl bg-[#3f4b4d] border border-[#dedbd2]/12 p-5 sm:p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <span className="w-10 h-10 rounded-2xl bg-[#364143] text-[#edafb8] flex items-center justify-center shrink-0">
+                  <Store className="w-5 h-5" aria-hidden="true" />
+                </span>
+                <div className="space-y-0.5">
+                  <h3 className="text-base font-bold text-[#f7e1d7]">Meus locais de compra</h3>
+                  <p className="text-xs text-[#dedbd2]/80">
+                    Personalize os nomes e ícones dos lugares onde você costuma comprar.
+                  </p>
+                </div>
+              </div>
+
               <button
-                type="submit"
-                disabled={tagsBusy || !customTagInput.trim()}
-                className="min-h-[44px] px-4 rounded-2xl bg-[#f7e1d7] hover:bg-[#edafb8] text-[#232b2d] text-sm font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                type="button"
+                onClick={onOpenStores}
+                className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#edafb8] hover:bg-[#f7e1d7] text-[#232b2d] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
               >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>Adicionar</span>
+                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Editar</span>
               </button>
             </div>
-            {tagError && <p className="text-xs font-semibold text-[#edafb8]">{tagError}</p>}
-          </form>
 
-          {/* Preset Quick-Select Buttons */}
-          <div className="space-y-2 pt-1">
-            <p className="text-xs font-semibold text-[#f7e1d7]/80">Sugestões rápidas</p>
-            <div className="flex flex-wrap gap-2">
-              {PRESET_DIET_TAGS.map((preset) => {
-                const isSelected = dietTags.some(
-                  (t) => t.toLowerCase() === preset.toLowerCase()
-                );
-                return (
-                  <button
-                    key={preset}
-                    type="button"
-                    disabled={tagsBusy}
-                    onClick={() => void handleTogglePresetTag(preset)}
-                    className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 ${
-                      isSelected
-                        ? 'bg-[#b0c4b1] text-[#232b2d] font-bold'
-                        : 'bg-[#364143] text-[#dedbd2] hover:bg-[#556466] border border-[#dedbd2]/10'
-                    }`}
+            {storePlaces.length === 0 ? (
+              <p className="text-xs text-[#dedbd2]/70">
+                Nenhum local salvo ainda. Toque em Editar para adicionar os seus.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {storePlaces.map((place) => (
+                  <span
+                    key={place.id}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#364143] text-[#dedbd2] border border-[#dedbd2]/10 text-xs font-semibold inline-flex items-center gap-1.5"
                   >
-                    {isSelected && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
-                    <span>{preset}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </section>
+                    <StoreIcon icon={place.icon} className="w-3.5 h-3.5 text-[#b0c4b1]" />
+                    <span>{place.name}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
 
         {/* Right Column: Account Credentials */}
         <div className="lg:col-span-6 space-y-5">

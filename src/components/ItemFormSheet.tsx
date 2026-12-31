@@ -1,16 +1,28 @@
-import { FolderPlus, Plus, X } from 'lucide-react';
+import { FolderPlus, Pencil, Plus, X } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
-import { Category, ShoppingItem, SpaceMember, UserProfile } from '../types/ecart';
+import {
+  Category,
+  ShoppingItem,
+  SpaceMember,
+  StoreIconKey,
+  StorePlace,
+  UserProfile,
+} from '../types/ecart';
 import { CategoryIcon } from './CategoryIcon';
+import { StoreIcon } from './StoreIcon';
 
 interface ItemFormSheetProps {
   isOpen: boolean;
   editingItem: ShoppingItem | null;
   categories: Category[];
+  storePlaces: StorePlace[];
   stores: string[];
   members: SpaceMember[];
   currentUser: UserProfile;
-  defaultStore?: string;
+  defaultStore?: string | null;
+  defaultCategoryId?: string | null;
+  defaultAssigneeUid?: string | null;
+  blankUnselected?: boolean;
   onClose: () => void;
   onSave: (data: {
     id?: string;
@@ -22,19 +34,25 @@ interface ItemFormSheetProps {
     assignedToUsername: string | null;
   }) => Promise<void> | void;
   onQuickCreateCategory: (name: string) => Promise<Category>;
+  onOpenStores: () => void;
 }
 
 export function ItemFormSheet({
   isOpen,
   editingItem,
   categories,
+  storePlaces,
   stores,
   members,
   currentUser,
   defaultStore,
+  defaultCategoryId,
+  defaultAssigneeUid,
+  blankUnselected = false,
   onClose,
   onSave,
   onQuickCreateCategory,
+  onOpenStores,
 }: ItemFormSheetProps) {
   const [name, setName] = useState('');
   const [shortDescription, setShortDescription] = useState('');
@@ -57,15 +75,31 @@ export function ItemFormSheet({
     } else {
       setName('');
       setShortDescription('');
-      setStore(defaultStore && defaultStore !== 'Todos' ? defaultStore : stores[0] ?? 'Mercado');
-      setCategoryId(categories[0]?.id ?? 'cat-alimentos');
-      setAssignedToUid('');
+      const hasSpecificStore = Boolean(defaultStore && defaultStore !== 'Todos');
+      setStore(
+        hasSpecificStore
+          ? String(defaultStore)
+          : blankUnselected
+            ? ''
+            : stores[0] ?? 'Mercado'
+      );
+      setCategoryId(defaultCategoryId || categories[0]?.id || 'cat-alimentos');
+      setAssignedToUid(defaultAssigneeUid ?? '');
     }
     setShowNewCategoryInput(false);
     setNewCategoryName('');
     setError('');
     setSaving(false);
-  }, [isOpen, editingItem, defaultStore, stores, categories]);
+  }, [
+    isOpen,
+    editingItem,
+    defaultStore,
+    defaultCategoryId,
+    defaultAssigneeUid,
+    blankUnselected,
+    stores,
+    categories,
+  ]);
 
   if (!isOpen) return null;
 
@@ -76,7 +110,11 @@ export function ItemFormSheet({
       return;
     }
 
-    const assignedMember = members.find((m) => m.uid === assignedToUid);
+    const assignedMember =
+      members.find((m) => m.uid === assignedToUid) ??
+      (assignedToUid === currentUser.uid
+        ? { uid: currentUser.uid, username: currentUser.username }
+        : undefined);
     setSaving(true);
     try {
       await onSave({
@@ -162,9 +200,19 @@ export function ItemFormSheet({
           </div>
 
           <div className="space-y-2">
-            <label htmlFor="item-store" className="block text-sm font-semibold text-[#f7e1d7]">
-              Onde pretende comprar
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="item-store" className="block text-sm font-semibold text-[#f7e1d7]">
+                Onde pretende comprar
+              </label>
+              <button
+                type="button"
+                onClick={onOpenStores}
+                className="text-xs font-bold text-[#edafb8] hover:text-[#f7e1d7] inline-flex items-center gap-1 py-1 px-2 cursor-pointer"
+              >
+                <Pencil className="w-3 h-3" aria-hidden="true" />
+                <span>Personalizar</span>
+              </button>
+            </div>
             <input
               id="item-store"
               type="text"
@@ -176,18 +224,26 @@ export function ItemFormSheet({
             <div className="flex flex-wrap gap-2 pt-1">
               {stores.map((s) => {
                 const selected = store.trim().toLowerCase() === s.toLowerCase();
+                const iconKey: StoreIconKey =
+                  storePlaces.find((p) => p.name.toLowerCase() === s.toLowerCase())?.icon ?? 'store';
                 return (
                   <button
                     key={s}
                     type="button"
                     onClick={() => setStore(s)}
-                    className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                       selected
                         ? 'bg-[#edafb8] text-[#232b2d]'
                         : 'bg-[#364143] text-[#dedbd2] hover:bg-[#556466]'
                     }`}
                   >
-                    {s}
+                    <StoreIcon
+                      icon={iconKey}
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        selected ? 'text-[#232b2d]' : 'text-[#b0c4b1]'
+                      }`}
+                    />
+                    <span>{s}</span>
                   </button>
                 );
               })}
