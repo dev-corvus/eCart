@@ -175,6 +175,10 @@
           "type": "array",
           "description": "Bounded list of up to 10 member UIDs."
         },
+        "archived": {
+          "type": "boolean",
+          "description": "Optional flag indicating the shared list is archived."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"

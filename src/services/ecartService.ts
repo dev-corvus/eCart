@@ -13,6 +13,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  DocumentReference,
   getDoc,
   getDocs,
   query,
@@ -700,6 +701,50 @@ export async function createSharedSpace(
     return spaceId;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function toggleArchiveSharedSpace(
+  spaceId: string,
+  archived: boolean
+): Promise<void> {
+  const path = `spaces/${spaceId}`;
+  try {
+    await updateDoc(doc(db, 'spaces', spaceId), {
+      archived,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteSharedSpace(
+  spaceId: string,
+  currentUid: string
+): Promise<void> {
+  const path = `spaces/${spaceId}`;
+  try {
+    const subcollections = ['items', 'recipes', 'categories', 'members'] as const;
+    const refsToDelete: DocumentReference[] = [];
+
+    for (const sub of subcollections) {
+      const snap = await getDocs(
+        query(collection(db, 'spaces', spaceId, sub), where('memberIds', 'array-contains', currentUid))
+      );
+      snap.docs.forEach((d) => refsToDelete.push(d.ref));
+    }
+
+    // Delete subcollection documents in chunks under Firestore's 500-op batch limit
+    for (let i = 0; i < refsToDelete.length; i += 450) {
+      const batch = writeBatch(db);
+      refsToDelete.slice(i, i + 450).forEach((ref) => batch.delete(ref));
+      await batch.commit();
+    }
+
+    await deleteDoc(doc(db, 'spaces', spaceId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 

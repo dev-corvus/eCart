@@ -186,7 +186,7 @@ service cloud.firestore {
 
     function isValidShoppingSpace(data) {
       return data.keys().hasAll(['name', 'ownerId', 'memberIds', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'ownerId', 'memberIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'ownerId', 'memberIds', 'archived', 'createdAt', 'updatedAt'])
         && data.name is string
         && data.name.size() >= 1
         && data.name.size() <= 60
@@ -194,6 +194,7 @@ service cloud.firestore {
         && isValidId(data.ownerId)
         && isValidMemberList(data.memberIds)
         && data.ownerId in data.memberIds
+        && (!('archived' in data) || data.archived is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -458,6 +459,10 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt'])
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['archived', 'updatedAt'])
+            && existing().ownerId == request.auth.uid
+          )
           || (
             incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'updatedAt'])
             && (

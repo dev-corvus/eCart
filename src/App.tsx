@@ -31,6 +31,7 @@ import {
   deleteItemFromSpace,
   deleteMarketFriendship,
   deleteRecipeFromSpace,
+  deleteSharedSpace,
   ensureUserHasSpace,
   getUserProfile,
   linkPasswordToGoogleAccount,
@@ -39,6 +40,7 @@ import {
   sendMarketFriendInvite,
   sendResetPasswordEmail,
   syncUserEmailIfChanged,
+  toggleArchiveSharedSpace,
   toggleItemCheckedInSpace,
   updateItemDetailsInSpace,
   updateRecipeIngredientsInSpace,
@@ -201,12 +203,13 @@ function ECartWorkspace() {
             name: String(data.name ?? 'Lista'),
             ownerId: String(data.ownerId ?? ''),
             memberIds: (data.memberIds as string[]) ?? [],
+            archived: Boolean(data.archived),
           };
         });
         setSpaces(list);
         setActiveSpaceId((prev) => {
           if (prev && list.some((s) => s.id === prev)) return prev;
-          return list[0]?.id ?? '';
+          return list.find((s) => !s.archived)?.id ?? list[0]?.id ?? '';
         });
       },
       (error) => handleFirestoreError(error, OperationType.LIST, 'spaces')
@@ -219,13 +222,23 @@ function ECartWorkspace() {
   }, [currentUser]);
 
   const activeSpace = useMemo(
-    () => spaces.find((s) => s.id === activeSpaceId) ?? spaces[0] ?? null,
+    () =>
+      spaces.find((s) => s.id === activeSpaceId) ??
+      spaces.find((s) => !s.archived) ??
+      spaces[0] ??
+      null,
     [spaces, activeSpaceId]
   );
 
   // 3. Active Space Subcollections Listeners
   useEffect(() => {
-    if (!currentUser || !activeSpace) return;
+    if (!currentUser || !activeSpace) {
+      setMembers([]);
+      setCategories(DEFAULT_CATEGORIES);
+      setItems([]);
+      setRecipes([]);
+      return;
+    }
     const spaceId = activeSpace.id;
 
     const unsubMembers = onSnapshot(
@@ -705,12 +718,15 @@ function ECartWorkspace() {
                 onChange={(e) => setActiveSpaceId(e.target.value)}
                 className="min-h-[36px] px-3 py-1 rounded-xl bg-[#364143] text-[#f7e1d7] border border-[#dedbd2]/15 text-xs font-bold focus:outline-none focus:border-[#edafb8] cursor-pointer"
               >
-                {spaces.map((sp) => (
-                  <option key={sp.id} value={sp.id}>
-                    {sp.name} ({sp.memberIds.length}{' '}
-                    {sp.memberIds.length === 1 ? 'pessoa' : 'pessoas'})
-                  </option>
-                ))}
+                {spaces
+                  .filter((sp) => !sp.archived || sp.id === activeSpace.id)
+                  .map((sp) => (
+                    <option key={sp.id} value={sp.id}>
+                      {sp.name}
+                      {sp.archived ? ' (Arquivada)' : ''} ({sp.memberIds.length}{' '}
+                      {sp.memberIds.length === 1 ? 'pessoa' : 'pessoas'})
+                    </option>
+                  ))}
               </select>
             </div>
 
@@ -808,6 +824,24 @@ function ECartWorkspace() {
               const id = await createSharedSpace(currentUser, name);
               setActiveSpaceId(id);
               showToast(`Lista "${name}" criada`);
+            }}
+            onToggleArchiveSpace={async (spaceId, archived) => {
+              await toggleArchiveSharedSpace(spaceId, archived);
+              if (archived && activeSpaceId === spaceId) {
+                const next = spaces.find((s) => s.id !== spaceId && !s.archived);
+                if (next) setActiveSpaceId(next.id);
+              }
+              showToast(archived ? 'Lista arquivada' : 'Lista restaurada');
+            }}
+            onDeleteSpace={async (spaceId) => {
+              await deleteSharedSpace(spaceId, currentUser.uid);
+              if (activeSpaceId === spaceId) {
+                const next =
+                  spaces.find((s) => s.id !== spaceId && !s.archived) ??
+                  spaces.find((s) => s.id !== spaceId);
+                setActiveSpaceId(next?.id ?? '');
+              }
+              showToast('Lista excluída');
             }}
             onSendFriendInvite={async (identifier) => {
               const invitedUsername = await sendMarketFriendInvite(currentUser, identifier);

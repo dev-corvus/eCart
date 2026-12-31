@@ -57,6 +57,7 @@ export interface ShoppingSpace {
   name: string;
   ownerId: string;
   memberIds: string[];
+  archived?: boolean;
 }
 
 export interface SpaceMember {

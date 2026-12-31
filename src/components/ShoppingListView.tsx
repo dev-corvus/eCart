@@ -139,17 +139,20 @@ export function ShoppingListView({
       groups.set(catId, list);
     });
 
+    const showEmptyCustom =
+      assigneeFilter === 'all' && activeStore === 'Todos' && !searchQuery.trim();
+
     return categories
       .filter(
         (cat) =>
           (groups.get(cat.id)?.length ?? 0) > 0 ||
-          (Boolean(cat.isCustom) && !searchQuery.trim())
+          (Boolean(cat.isCustom) && showEmptyCustom)
       )
       .map((cat) => ({
         category: cat,
         items: groups.get(cat.id) ?? [],
       }));
-  }, [pendingItems, categories, categoryMap, searchQuery]);
+  }, [pendingItems, categories, categoryMap, assigneeFilter, activeStore, searchQuery]);
 
   const resolvedFilterStore = activeStore !== 'Todos' ? activeStore : null;
   const resolvedFilterAssigneeUid =
@@ -566,64 +569,66 @@ export function ShoppingListView({
                             </div>
                           </div>
 
-                          {/* Supermarket Grab Assignee Selector */}
-                          <div className="pl-[52px] pr-2 pb-1 flex items-center justify-between gap-2 flex-wrap">
-                            <div
-                              className="flex items-center gap-1.5 text-xs"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <UserCheck
-                                className={`w-3.5 h-3.5 ${
-                                  item.assignedToUid ? 'text-[#b0c4b1]' : 'text-[#dedbd2]/50'
-                                }`}
-                                aria-hidden="true"
-                              />
-                              <select
-                                value={item.assignedToUid ?? ''}
-                                aria-label={`Escolher responsável para pegar ${item.name}`}
-                                onChange={(e) => {
-                                  const selectedUid = e.target.value || null;
-                                  const selectedMember = members.find(
-                                    (m) => m.uid === selectedUid
-                                  );
-                                  onAssignItem(
-                                    item.id,
-                                    selectedUid,
-                                    selectedMember?.username ?? null
-                                  );
-                                }}
-                                className={`min-h-[34px] px-2.5 py-1 rounded-xl text-xs font-semibold border transition-colors focus:outline-none focus:border-[#edafb8] cursor-pointer ${
-                                  isMine
-                                    ? 'bg-[#b0c4b1]/20 text-[#b0c4b1] border-[#b0c4b1]/40'
-                                    : item.assignedToUid
-                                      ? 'bg-[#364143] text-[#f7e1d7] border-[#dedbd2]/15'
-                                      : 'bg-[#364143] text-[#dedbd2]/70 border-[#dedbd2]/10'
-                                }`}
+                          {/* Supermarket Grab Assignee Selector (hidden on specific user tabs) */}
+                          {(assigneeFilter === 'all' || assigneeFilter === 'unassigned') && (
+                            <div className="pl-[52px] pr-2 pb-1 flex items-center justify-between gap-2 flex-wrap">
+                              <div
+                                className="flex items-center gap-1.5 text-xs"
+                                onClick={(e) => e.stopPropagation()}
                               >
-                                <option value="">Responsável: Qualquer um</option>
-                                {members.map((member) => (
-                                  <option key={member.uid} value={member.uid}>
-                                    {member.uid === currentUser.uid
-                                      ? `Eu (@${member.username})`
-                                      : `@${member.username}`}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
+                                <UserCheck
+                                  className={`w-3.5 h-3.5 ${
+                                    item.assignedToUid ? 'text-[#b0c4b1]' : 'text-[#dedbd2]/50'
+                                  }`}
+                                  aria-hidden="true"
+                                />
+                                <select
+                                  value={item.assignedToUid ?? ''}
+                                  aria-label={`Escolher responsável para pegar ${item.name}`}
+                                  onChange={(e) => {
+                                    const selectedUid = e.target.value || null;
+                                    const selectedMember = members.find(
+                                      (m) => m.uid === selectedUid
+                                    );
+                                    onAssignItem(
+                                      item.id,
+                                      selectedUid,
+                                      selectedMember?.username ?? null
+                                    );
+                                  }}
+                                  className={`min-h-[34px] px-2.5 py-1 rounded-xl text-xs font-semibold border transition-colors focus:outline-none focus:border-[#edafb8] cursor-pointer ${
+                                    isMine
+                                      ? 'bg-[#b0c4b1]/20 text-[#b0c4b1] border-[#b0c4b1]/40'
+                                      : item.assignedToUid
+                                        ? 'bg-[#364143] text-[#f7e1d7] border-[#dedbd2]/15'
+                                        : 'bg-[#364143] text-[#dedbd2]/70 border-[#dedbd2]/10'
+                                  }`}
+                                >
+                                  <option value="">Responsável: Qualquer um</option>
+                                  {members.map((member) => (
+                                    <option key={member.uid} value={member.uid}>
+                                      {member.uid === currentUser.uid
+                                        ? `Eu (@${member.username})`
+                                        : `@${member.username}`}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
 
-                            {!isMine && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onAssignItem(item.id, currentUser.uid, currentUser.username);
-                                }}
-                                className="min-h-[34px] px-3 py-1 rounded-xl bg-[#364143] hover:bg-[#556466] text-xs font-bold text-[#edafb8] transition-colors cursor-pointer whitespace-nowrap"
-                              >
-                                Eu pego
-                              </button>
-                            )}
-                          </div>
+                              {!isMine && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onAssignItem(item.id, currentUser.uid, currentUser.username);
+                                  }}
+                                  className="min-h-[34px] px-3 py-1 rounded-xl bg-[#364143] hover:bg-[#556466] text-xs font-bold text-[#edafb8] transition-colors cursor-pointer whitespace-nowrap"
+                                >
+                                  Eu pego
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </li>
                       );
                     })}
